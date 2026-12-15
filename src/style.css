@@ -149,8 +149,7 @@ body[data-weather=snow] #loading{background:linear-gradient(#3d506a,#959fb5 55%,
 }
 
 /* While the mouse is captured, keep only keyboard-accessible actions on screen. */
-#reticle,#fpsKeys{display:none}
-body.fps #reticle{display:block;position:absolute;top:50%;left:50%;translate:-50% -50%;width:6px;height:6px;border-radius:50%;background:#fff9e9;box-shadow:0 0 0 1px #20191799,0 0 5px #0009}
+#fpsKeys{display:none}
 body.fps :is(#hint,#center,#touchpad,#weather,nav,#mapButton){display:none}
 body.fps #fpsKeys,body.fps #fpsKeys>span{display:flex;align-items:center;gap:8px}
 body.fps #fpsKeys{gap:22px;font-size:14px;text-shadow:0 1px 5px #100d17}

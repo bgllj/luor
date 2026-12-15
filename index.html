@@ -153,8 +153,7 @@ body[data-weather=snow] #loading{background:linear-gradient(#3d506a,#959fb5 55%,
 }
 
 /* While the mouse is captured, keep only keyboard-accessible actions on screen. */
-#reticle,#fpsKeys{display:none}
-body.fps #reticle{display:block;position:absolute;top:50%;left:50%;translate:-50% -50%;width:6px;height:6px;border-radius:50%;background:#fff9e9;box-shadow:0 0 0 1px #20191799,0 0 5px #0009}
+#fpsKeys{display:none}
 body.fps :is(#hint,#center,#touchpad,#weather,nav,#mapButton){display:none}
 body.fps #fpsKeys,body.fps #fpsKeys>span{display:flex;align-items:center;gap:8px}
 body.fps #fpsKeys{gap:22px;font-size:14px;text-shadow:0 1px 5px #100d17}
@@ -192,7 +191,6 @@ body.fps #watch::before{content:"E"}
 <button id="menu" title="设置与玩法 (Esc)" aria-label="设置与玩法"><svg><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg></button>
 </nav>
 </header>
-<div id="reticle" aria-hidden="true"></div>
 <div id="message" role="status"></div>
 <div id="touchpad"><div id="nub"></div></div>
 <button id="center" aria-label="视角回正" title="视角回正 (R)" hidden><svg><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg></button>
