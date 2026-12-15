@@ -4,6 +4,8 @@ html,body,#world,#shade,#ui,#panel,#viewfinder,#loading{position:absolute;inset:
 body{background:#282334;color:var(--ink);font:15px/1.5 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;user-select:none}
 #world{outline:0;display:block;cursor:grab}
 #world:active{cursor:grabbing}
+html:fullscreen,html:fullscreen body{width:100%;height:100%;margin:0;padding:0;background:#282334}
+html:fullscreen #world{position:fixed;inset:0;width:100%;height:100%}
 #ui,#shade,#viewfinder{pointer-events:none}
 #shade{background:linear-gradient(180deg,#100e232e,transparent 21%,transparent 73%,#0c0c164d),radial-gradient(ellipse at center,transparent 44%,#09061821 100%)}
 button,a,select{color:inherit;font:inherit;background:none;border:0;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;pointer-events:auto;transition:background .2s,box-shadow .2s,transform .2s}
@@ -130,7 +132,7 @@ body[data-weather=snow] #loading{background:linear-gradient(#3d506a,#959fb5 55%,
 .place:hover,.place:focus{background:#815833}
 #here{position:absolute;pointer-events:none;width:19px;height:21px;translate:-50% -50%;filter:drop-shadow(0 1px 3px #0a1821)}
 #here:before{content:"";display:block;height:100%;background:#ffdc81;clip-path:polygon(50% 0,100% 98%,50% 75%,0 98%)}
-@media(max-width:950px){#hint{gap:12px}#hint span:last-child{display:none}}
+@media(max-width:950px){#hint{gap:12px}#hint>span:last-child{display:none}}
 @media(max-width:600px),(max-height:645px){
  #mapButton{padding:0 11px}#travel{gap:7px}
  #atlas{padding:16px}#atlas p{font-size:13px}
@@ -145,3 +147,18 @@ body[data-weather=snow] #loading{background:linear-gradient(#3d506a,#959fb5 55%,
  #atlas p,#atlas small{align-self:center}
  #watch{left:40%}
 }
+
+/* While the mouse is captured, keep only keyboard-accessible actions on screen. */
+#reticle,#fpsKeys{display:none}
+body.fps #reticle{display:block;position:absolute;top:50%;left:50%;translate:-50% -50%;width:6px;height:6px;border-radius:50%;background:#fff9e9;box-shadow:0 0 0 1px #20191799,0 0 5px #0009}
+body.fps :is(#hint,#center,#touchpad,#weather,nav,#mapButton){display:none}
+body.fps #fpsKeys,body.fps #fpsKeys>span{display:flex;align-items:center;gap:8px}
+body.fps #fpsKeys{gap:22px;font-size:14px;text-shadow:0 1px 5px #100d17}
+body.fps footer{justify-content:space-between}
+body.fps #ui button{pointer-events:none}
+body.fps :is(#boat,#auto,#watch)::before{font:500 13px/22px Arial,sans-serif;letter-spacing:0;border:1px solid currentColor;border-radius:5px;padding:0 6px}
+body.fps #boat::before{content:"B"}
+body.fps #auto::before{content:"Space"}
+body.fps #watch::before{content:"E"}
+@media(max-width:630px){body.fps #fpsKeys>span:not(:first-child){display:none}}
+@media(max-width:430px){body.fps #fpsKeys{display:none}body.fps footer{justify-content:end}}

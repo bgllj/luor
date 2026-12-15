@@ -1,6 +1,6 @@
 // Each control owns one finger, identified for the lifetime of the gesture.
 // Native touch lists also work when a web view drops pointer capture.
-export function bindGesture(element, {begin,move,end}){
+export function bindGesture(element, {begin,move,end,allowPointer=()=>true}){
   let owner=null;
   function start(id,x,y,touch){
     if(owner!==null)return;
@@ -38,7 +38,7 @@ export function bindGesture(element, {begin,move,end}){
     },{passive:true});
   }
   element.addEventListener('pointerdown',e=>{
-    if((native&&e.pointerType==='touch')||owner||e.button!==0)return;
+    if((native&&e.pointerType==='touch')||owner||e.button!==0||!allowPointer(e))return;
     start(e.pointerId,e.clientX,e.clientY,e.pointerType==='touch');
     if(element.hasPointerCapture && !element.hasPointerCapture(e.pointerId)){
       try{element.setPointerCapture(e.pointerId);}catch{/* window listeners handle it */}
@@ -57,4 +57,41 @@ export function bindGesture(element, {begin,move,end}){
   document.addEventListener('visibilitychange',stop);
   element.addEventListener('contextmenu',e=>e.preventDefault());
   return stop;
+}
+
+// Use the browser's lock state, including when Escape or a tab switch releases it.
+export function bindFPS(canvas,{turn,change,denied}){
+  let pending=false;
+  const locked=()=>document.pointerLockElement===canvas;
+  function failed(){
+    if(!pending)return;
+    pending=false;
+    denied();
+  }
+  function request(){
+    if(!canvas.requestPointerLock||locked()||pending)return;
+    pending=true;
+    canvas.focus({preventScroll:true});
+    try{
+      // Older browsers report errors only via pointerlockerror.
+      canvas.requestPointerLock()?.catch(failed);
+    }catch{failed();}
+  }
+  function release(){
+    pending=false;
+    if(locked())document.exitPointerLock();
+  }
+  document.addEventListener('pointerlockerror',failed);
+  document.addEventListener('pointerlockchange',()=>{
+    // A menu may have opened while the request was in flight.
+    if(locked()&&!pending){release();return;}
+    pending=false;
+    change(locked());
+  });
+  document.addEventListener('mousemove',e=>{
+    if(locked()&&(e.movementX||e.movementY))turn(e.movementX,e.movementY);
+  });
+  window.addEventListener('blur',release);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)release();});
+  return {locked,request,release};
 }

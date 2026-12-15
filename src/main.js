@@ -4,7 +4,7 @@ import {createWorld,LENGTH} from './world';
 import {HEIGHT,closestDock,viewpoint,travel,routeHome,clearWater,floorAt,onWood} from './explore';
 import sound from './audio';
 import {drawChart} from './chart';
-import {bindGesture} from './input';
+import {bindGesture,bindFPS} from './input';
 import {climate,precipitation} from './weather';
 import stoneSrc from './stone.webp';
 import skySrc from './sky.webp';
@@ -63,14 +63,22 @@ async function main(){
   const shooting=[];
   function resize(){
     const maxPixels={high:2654208,ultra:8294400,smooth:1000000}[quality];
-    const w=innerWidth,h=innerHeight;
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
     const density=quality==='smooth'?Math.min(devicePixelRatio*.76,1.16):quality==='ultra'?Math.max(devicePixelRatio,1.5):devicePixelRatio;
     const scale=Math.min(density,Math.sqrt(maxPixels/w/h));
     cam.aspect=w/h;cam.fov=clamp(61-8*cam.aspect+6,52,66);
     cam.updateProjectionMatrix();
-    renderer.setSize(Math.round(w*scale),Math.round(h*scale),false);updateMirror=true;
+    const width=Math.round(w*scale),height=Math.round(h*scale);
+    if(canvas.width!==width||canvas.height!==height){
+      renderer.setSize(width,height,false);
+      if(mode==='menu'||mode==='map'||mode==='photo')renderer.render(scene,cam);
+    }
+    updateMirror=true;
   }
-  resize();addEventListener('resize',resize);
+  resize();
+  addEventListener('resize',resize);
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
   $('quality').onchange=e=>{quality=e.target.value;resize();};
   function msg(s,duration=3){
     $('message').textContent=s;$('message').style.opacity=s?'1':'0';toastTime=t+duration;
@@ -126,7 +134,7 @@ async function main(){
     const a=viewpoint(px,d);
     if(!a)return;
     const exit=clearWater(a.x,a.end+4.2,weather);
-    jump({...exit,yaw:0,boat:true,name:'滑动转向，向前划船'});
+    jump({...exit,yaw:0,boat:true,name:fps.locked()?'移动鼠标转向，按 W 划船':'转动视角，向前划船'});
   }
   function openMap(){
     if(mode==='map'){closePanel();return;}
@@ -136,6 +144,7 @@ async function main(){
   }
   function setMode(m){
     mode=m;
+    if(mode!=='game')fps.release();
     $('ui').hidden=mode!=='game';
     $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map';
     $('atlas').hidden=mode!=='map';
@@ -149,7 +158,7 @@ async function main(){
       $('distance').textContent=Math.round(Math.hypot(px,LENGTH-d))+' 米';
       $('progress').innerHTML=world.stars.map(s=>s.got?'✦':'<span>✦</span>').join('');
       $('progress').setAttribute('aria-label','星芒 '+count+' / 7');
-      $('tips').textContent=matchMedia('(pointer: coarse)').matches?'左手推摇杆，右手滑动看四周。点准星回正。点地图可直接前往各处。':'WASD 或方向键行走，按住 Shift 快走。拖动环顾，R 回正，1 / 2 / 3 切换天气。G 地图，B 上船或返回码头，空格自动漫步，E 坐下或起身，C 拍照，M 声音，F 全屏。';
+      $('tips').textContent=matchMedia('(pointer: coarse)').matches?'左手推摇杆，右手滑动看四周。点准星回正。点地图可直接前往各处。':'点击画面进入 FPS，移动鼠标环顾，Tab 释放鼠标，F 切换全屏。WASD 行走，Shift 快走，R 回正，1 / 2 / 3 切换天气。G 地图，B 上下船，空格自动漫步，E 坐下或起身，C 拍照，M 声音。';
     }
   }
   function setZoom(q){
@@ -197,14 +206,40 @@ async function main(){
   function closePanel(){if(mode!=='saving')setMode('game');}
   function menu(){if(mode==='game')setMode('menu');else closePanel();}
   function toggleSound(){$('sound').setAttribute('aria-pressed',sound.toggle());}
+  let switching=false;
   async function fullscreen(){
-    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
-    catch(e){msg('浏览器未能进入全屏');}
+    if(switching)return;
+    if(!document.fullscreenEnabled){msg('当前浏览器不支持网页全屏');return;}
+    switching=true;
+    const exiting=!!document.fullscreenElement;
+    const wasLocked=fps.locked();
+    try{
+      if(exiting)await document.exitFullscreen();
+      else{
+        // Fullscreen consumes user activation, so request the mouse first.
+        if(mode==='game'&&matchMedia('(pointer: fine)').matches)fps.request();
+        await document.documentElement.requestFullscreen({navigationUI:'hide'});
+      }
+    }catch{
+      if(!wasLocked)fps.release();
+      msg(exiting?'未能退出全屏，请按 Esc':'未能进入全屏，请检查浏览器权限');
+    }finally{switching=false;}
   }
-  if(!document.fullscreenEnabled)$('full').hidden=true;
-  document.addEventListener('fullscreenchange',()=>{
-    $('full').querySelector('path').setAttribute('d',document.fullscreenElement?'M9 4v5H4m11-5v5h5m0 6h-5v5M9 20v-5H4':'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
-  });
+  function syncFullscreen(){
+    const full=!!document.fullscreenElement;
+    const label=full?'退出全屏':'全屏';
+    $('full').title=label+' (F)';
+    $('full').setAttribute('aria-label',label);
+    $('full').setAttribute('aria-pressed',String(full));
+    $('fullHint').textContent=$('fpsFullHint').textContent=label;
+    $('full').querySelector('path').setAttribute('d',full?'M9 4v5H4m11-5v5h5m0 6h-5v5M9 20v-5H4':'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
+    if(!full)fps.release();
+    requestAnimationFrame(resize);
+  }
+  if(!document.fullscreenEnabled){
+    $('full').hidden=$('fullHint').parentElement.hidden=$('fpsFullHint').parentElement.hidden=true;
+  }
+  document.addEventListener('fullscreenchange',syncFullscreen);
   const actions={mapButton:openMap,boat,sound:toggleSound,full:fullscreen,camera:photo,shutter:capture,menu,count:menu,
     center:centerView,sun:()=>selectWeather(0),snow:()=>selectWeather(1),rain:()=>selectWeather(2),restart,resume:closePanel,back:closePanel,auto:toggleAuto,watch,
     zoomOut:()=>setZoom(zoom-.5),zoomIn:()=>setZoom(zoom+.5),again:()=>setMode('camera')};
@@ -232,7 +267,14 @@ async function main(){
   const movement=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return;
-    if(e.code==='Escape'){menu();return;}
+    if(fps.locked()&&(e.code==='Tab'||e.code==='Escape')){
+      e.preventDefault();fps.release();return;
+    }
+    if(e.code==='Escape'){
+      if(!e.repeat&&(mode!=='game'||!document.fullscreenElement))menu();
+      return;
+    }
+    if(e.code==='KeyF'&&!e.repeat){fullscreen();return;}
     if(e.code==='KeyG'&&!e.repeat){openMap();return;}
     if(mode==='map'||mode==='menu'||mode==='photo'||mode==='saving')return;
     sound.start();
@@ -242,7 +284,7 @@ async function main(){
     keys.add(e.code);
     if(movement.includes(e.code)&&auto)setAuto(false);
     if(mode==='game'&&['Digit1','Digit2','Digit3'].includes(e.code))selectWeather(Number(e.code.slice(-1))-1);
-    const f={KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyF:fullscreen,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
+    const f={KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
     if(f[e.code])f[e.code]();
   });
   addEventListener('keyup',e=>keys.delete(e.code));
@@ -258,21 +300,35 @@ async function main(){
     lookY=sailing?-.154:player?-.073:.019;
     framing=true;$('center').hidden=true;
   }
-  const releaseLook=bindGesture(canvas,{
-    begin(){drag=true;reveal();sound.start();},
-    move(x,y,dx,dy,touch){
-      if(mode!=='game'&&mode!=='camera')return;
-      const axis=touch?Number($('swipe').value):-1;
-      const scale=touch?1.49/clamp(Math.min(innerHeight,innerWidth),370,650):1.65/Math.max(500,Math.min(innerHeight,innerWidth));
-      const rate=scale*axis*Number($('sensitivity').value)/100/zoom;
-      if(framing){lookX=yaw;lookY=pitch;}
-      framing=false;
-      lookX+=dx*rate;
-      lookY=clamp(lookY-dy*rate*(touch?.78:1),-1.34,1.37);
-      if(touch){yaw=lookX;pitch=lookY;}
-      updateMirror=true;$('center').hidden=false;reveal();
+  function turn(dx,dy,touch=false){
+    if(mode!=='game'&&mode!=='camera')return;
+    const scale=touch?1.49*Number($('swipe').value)/clamp(Math.min(innerHeight,innerWidth),370,650):.00225;
+    const rate=scale*Number($('sensitivity').value)/100/zoom;
+    if(framing){lookX=yaw;lookY=pitch;}
+    framing=false;
+    lookX+=dx*rate;
+    yaw=lookX;
+    pitch=lookY=clamp(lookY-dy*rate*(touch?.78:1),-1.34,1.37);
+    updateMirror=true;$('center').hidden=false;reveal();
+  }
+  const fps=bindFPS(canvas,{
+    turn,
+    change(locked){
+      document.body.classList.toggle('fps',locked);
+      releaseLook();releaseStick();reveal();
+      if(!locked){keys.clear();vx=vz=0;}
     },
+    denied(){msg('鼠标未锁定，可按住拖动或稍后再点画面');}
+  });
+  if(!canvas.requestPointerLock)$('lookHint').textContent='拖动视角';
+  const releaseLook=bindGesture(canvas,{
+    allowPointer(){return !fps.locked();},
+    begin(){drag=true;reveal();sound.start();},
+    move(x,y,dx,dy,touch){turn(dx,dy,touch);},
     end(){drag=false;}
+  });
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse'&&e.button===0&&mode==='game')fps.request();
   });
   canvas.onwheel=e=>{if(mode==='camera')setZoom(zoom-Math.sign(e.deltaY)*.25);};
   const pad=$('touchpad');
