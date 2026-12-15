@@ -1,0 +1,220 @@
+import * as T from 'three';
+
+const PI=Math.PI;
+const V=(x,y,z)=>new T.Vector3(x,y,z);
+
+export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
+  let seed=7843;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
+  const group=(x,z,yaw=0)=>{
+    const g=new T.Group();g.position.set(x,0,z);g.rotation.y=yaw;root.add(g);return g;
+  };
+  const plank=matte(0x342622),trim=matte(0x191d20),wall=matte(0xeee7d7);
+  const darkTile=matte(0x253237,{side:T.DoubleSide,vertexColors:true});
+  const masonry=matte(0x8b9088,{map:stoneTex,side:T.DoubleSide});
+  const lit=new T.MeshBasicMaterial({color:0xffb358}),red=new T.MeshBasicMaterial({color:0xff390f});
+  const lights=[];
+  function lantern(g,b,x,y,z,r=.32){
+    b.add(new T.SphereGeometry(r,10,8),red,x,y,z,[0,0,0],[1,1.28,1]);
+    b.cyl(trim,x,y+r*1.68,z,.023,.023,r);
+    for(const s of [1,-1])b.cyl(plank,x,y+s*r*1.23,z,.55*r,.55*r,.21*r,8);
+    b.cyl(lit,x,y-1.66*r,z,.05,.03,r*.68,6);
+    lights.push(glow(g,lightMap,0xff6d23,x,y,z+r*1.1,r*9,.95));
+  }
+
+  function roof(b,x,y,z,w,depth,height){
+    // Swept eaves with separate ridge caps and tile ribs.
+    for(const s of [-1,1]){
+      const shape=new T.PlaneGeometry(1,1,26,7),p=shape.attributes.position;
+      const at=(u,v)=>V(x+u*w*.5,y+height*(1-v)**1.46+Math.abs(u)**6*(.22+.62*v),z+s*depth*.5*v);
+      for(let i=0;i<p.count;i++)p.setXYZ(i,...at(2*p.getX(i),p.getY(i)+.5).toArray());
+      shape.computeVertexNormals(); b.add(shape,darkTile,0,0,0);
+      b.tube(trim,[-1,-.85,-.58,0,.58,.85,1].map(u=>at(u,1)),.105,16,5);
+      for(let j=0;j<=22;j++){
+        const u=j/11-1;
+        b.tube(j===0||j===22?trim:darkTile,[0,.25,.6,1].map(v=>at(u,v)),j%22===0?.109:.046,5,4);
+      }
+    }
+    b.box(trim,x,y+height+.09,z,w+.18,.22,.28);
+    for(const s of [-1,1])b.box(trim,x+s*(w*.5-.11),y+height+.27,z,.83,.18,.29,[0,0,s*.44]);
+  }
+  const foliage=tex(512,640,c=>{
+    for(let k=0;k<31;k++){
+      const start=246+rand()*24, span=(rand()-.5)*427, h=24+span*span*.0039+rand()*126;
+      c.strokeStyle='#342a21';c.lineWidth=rand()*6+2;c.beginPath();c.moveTo(250,390);
+      c.quadraticCurveTo(255+span*.48,h-114,start+span,h);c.stroke();
+      for(let j=0;j<10;j++){
+        const x=start+span*(.66+.41*rand()),y=h-24*rand(),len=70+rand()**2.1*(405-y*.33+90*Math.cos(span*.035));
+        c.strokeStyle='#536044';c.lineWidth=.94;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+6,y+len*.57,x-16,y+len);c.stroke();
+        c.fillStyle='hsl('+(76+rand()*37)+',35%,'+(13+rand()*29)+'%)';
+        for(let t=0;t<len;t+=4+rand()*5){
+          const f=t/len,xx=x+13*f-32*f*f+Math.sin(f*7)*3+rand()*7;
+          c.beginPath();c.ellipse(xx,y+t,1+rand()*1.4,4+rand()*7,(rand()-.47)*1.12,0,PI*2);c.fill();
+        }
+      }
+    }
+  });
+  const leaves=matte(0xabc391,{map:foliage,side:T.DoubleSide,alphaTest:.36});
+  function willow(b,x,y,z,h){
+    b.tube(plank,[V(x,y,z),V(x+.23,y+h*.25,z),V(x-.39,y+h*.57,z),V(x+.4,y+h*.78,z)],h*.035,8,6);
+    for(let j=0;j<3;j++)b.add(new T.PlaneGeometry((.92+rand()*.35)*h,h),leaves,x+j*.38,y+(.49+.19*rand())*h,z+(j-1)*.4,[0,j*1.04,.084*(j-1)]);
+  }
+  function village(x,z,angle,houses){
+    const g=group(x,z,angle),b=batch(g);
+    const extent=houses*9;
+    b.box(masonry,0,.12,-3,extent+6,2.1,11);
+    b.box(trim,0,1.12,2.37,extent+6,.19,.36);
+    for(let j=0;j<houses;j++){
+      const cx=(j+.5)*9-extent*.5,h=j%3===0?5.17:7.9,cz=-2.47-rand()*.9;
+      const face=cz+3.51;
+      b.box(wall,cx,(h+1)/2,cz,8.56,h-1,7);
+      roof(b,cx,h,cz,9.41,9.21,1.92);
+      for(const edge of [-1,1]){
+        const end=cx+edge*4.25;
+        for(let k=0;k<4;k++)b.box(wall,end,h+k*.52+.09,cz,.27,.83,7.34-k*1.76);
+        b.box(trim,end,h+2.26,cz,.47,.2,2.07);
+      }
+      for(let floor=0;floor<(h>6?2:1);floor++){
+        const center=2.63+floor*3.1;
+        b.box(plank,cx,center+1.32,face,8.59,.18,.38);
+        for(let k=-1;k<=1;k++){
+          const u=cx+k*2.67;
+          b.box(plank,u,center,face,1.91,1.88,.18);
+          b.box(rand()>.42?lit:trim,u,center,face+.117,1.66,1.66,.046);
+          for(let a=-2;a<=2;a++)b.box(plank,u+a*.31,center,face+.159,.064,1.65,.058);
+          for(const side of [-1,1])b.box(plank,u,center+side*.43,face+.169,1.81,.078,.071);
+        }
+      }
+      if(h>6){
+        b.box(darkTile,cx,4.3,face+.76,8.64,.135,1.71,[.26,0,0]);
+        b.box(plank,cx,4.04,face+1.57,8.58,.16,.16);
+      }
+      for(const u of [-3.87,-1.31,1.31,3.87])
+        b.cyl(plank,cx+u,2.57,face+1.18,.1,.15,3.12,8);
+      for(const u of [-2.84,2.84])lantern(g,b,cx+u,3.37,face+1.48,.35);
+    }
+    willow(b,-extent/2+1,1,2.9,12.2);
+    willow(b,extent/2-.11,1,2.77,7.6);
+    if(houses>=4)willow(b,2.55,1,3,11.2);
+    b.flush();
+  }
+  village(-31,-62,.6,4);
+  village(-30,-122,.34,4);
+  village(93,-95,-.7,5);
+  const tower=group(16,-128),top=batch(tower);
+  top.cyl(masonry,0,1,0,7,13,4);
+  for(let k=0;k<6;k++){
+    const y=2.8+3.11*k,r=5.48-k*.45;
+    top.cyl(plank,0,y+1.03,0,r*.57,r*.61,2.43,8);
+    top.cyl(darkTile,0,y+2.44,0,r*.56,r,1.48,8);
+    top.cyl(trim,0,y+1.83,0,.97*r,1.055*r,.22,8);
+    for(let j=0;j<8;j++){
+      const a=PI*j/4;
+      top.cyl(trim,r*Math.sin(a),y+1.98,r*Math.cos(a),.041,.23,.85,5);
+      top.cyl(lit,r*.59*Math.sin(a),y+.98,r*.59*Math.cos(a),.11,.11,.8,6);
+    }
+  }
+  top.cyl(trim,0,22.85,0,.049,.39,5,10);
+  top.flush();
+  // A raised footbridge built around a semicircular opening. The arch and
+  // reflection meet at the waterline, including when seen from the far landing.
+  function stoneBridge(){
+    const g=group(51,-105,.21),b=batch(g),span=27;
+    const outline=new T.Shape();
+    const top=x=>1.5+8.1*Math.cos(PI*x/(2*span))**2;
+    outline.moveTo(-span,-1);
+    for(let x=-span;x<=span;x+=.5)outline.lineTo(x,top(x));
+    outline.lineTo(span,-1);
+    const openings=[[15,4.1],[0,8.1],[-15,4.1]];
+    for(const [x,r] of openings){
+      outline.lineTo(x+r,-1);
+      for(let k=0;k<=40;k++){
+        const a=k*PI/40;
+        outline.lineTo(x+r*Math.cos(a),r*Math.sin(a)*.93);
+      }
+      outline.lineTo(x-r,-1);
+    }
+    outline.lineTo(-span,-1);
+    const geo=new T.ExtrudeGeometry(outline,{depth:3.6,bevelEnabled:false});
+    b.add(geo,masonry,0,0,-1.8);
+    const coping=matte(0x8d9590,{vertexColors:true});
+    for(const [x,r] of openings){
+      for(let j=0;j<23;j++){
+        const a=(j+.5)*PI/23;
+        b.box(coping,x+(r+.27)*Math.cos(a),(.93*r+.27)*Math.sin(a),1.81,.54,r*.132,.18,[0,0,a],.53+.4*rand());
+      }
+    }
+    for(let s of [-1,1]){
+      for(let x=-span;x<=span;x+=1.5){
+        b.box(coping,x,top(x)+.53,s*1.48,.23,1.22,.23);
+        b.cyl(coping,x,top(x)+1.21,s*1.48,.2,.21,.18,8);
+      }
+      for(const q of [.14,.93]){
+        const points=[];
+        for(let x=-span;x<=span;x+=3)points.push(V(x,top(x)+q,s*1.48));
+        b.tube(coping,points,.131,44,6);
+      }
+    }
+    for(let s of [-1,1]){
+      b.box(masonry,30.5*s,.08,0,10,2.85,6);
+      lantern(g,b,26*s,3.21,1.9,.48);
+      b.cyl(plank,26*s,2.69,1.92,.09,.11,2.59,8);
+      b.add(new T.SphereGeometry(1,15,8),masonry,36*s,-1,0,undefined,[10,3.3,7]);
+      willow(b,31*s,1,0,10);
+    }
+    b.flush();
+  }
+  stoneBridge();
+  function sampan(x,z,yaw,size){
+    const g=group(x,z,yaw),b=batch(g);
+    g.scale.setScalar(size);
+    const curved=new T.SphereGeometry(1,26,10,0,2*PI,PI*.5,PI*.5);
+    const p=curved.attributes.position;
+    for(let j=0;j<p.count;j++)p.setY(j,p.getY(j)+.37*p.getX(j)**4);
+    curved.computeVertexNormals();
+    b.add(curved,plank,0,.53,0,[0,0,0],[4.6,1.1,1.2]);
+    const cover=new T.CylinderGeometry(1.02,1.02,4.35,16,1,true,0,PI);
+    cover.rotateZ(PI/2);
+    b.add(cover,darkTile,0,.47,0);
+    for(let j=-2;j<=2;j++)b.add(new T.TorusGeometry(1.028,.041,4,12,PI),plank,j*1.065,.49,0,[0,PI/2,0]);
+    for(let s of [-1,1]){
+      b.tube(trim,[V(-4.56,.93,0),V(-2,.57,s*1.014),V(0,.54,s*1.21),V(2,.57,s*1.014),V(4.56,.93,0)],.056,16,5);
+      b.box(plank,2.87*s,.547,0,1.42,.16,1.45);
+    }
+    b.cyl(plank,-3.19,1.24,0,.037,.055,1.65,7);
+    b.box(plank,-3.43,2.03,0,.68,.06,.06);
+    lantern(g,b,-3.68,1.62,.08,.21);
+    b.tube(plank,[V(2.74,1.1,-.36),V(5,-.12,1.45)],.055,3,6);
+    b.flush();
+    return t=>{
+      g.position.x=x+Math.sin(t*.053)*1.51;
+      g.position.y=.027*Math.sin(t*1.65);
+      g.rotation.z=.011*Math.sin(t*1.57);g.rotation.x=.027*Math.sin(t*1.37);
+    };
+  }
+  const boats=[sampan(14,-38,.22,.95),sampan(13,-95,.41,.88),sampan(-10,-86,.32,.69)];
+  // Thin fog banks follow the lake surface and drift between the banks.
+  const bankMap=tex(512,128,c=>{
+    for(let i=0;i<140;i++){
+      const x=45+rand()*422,y=38+rand()*48;
+      const radius=17+rand()*45;
+      const grad=c.createRadialGradient(x,y,0,x,y,radius);
+      grad.addColorStop(0,'#ffffff25');grad.addColorStop(1,'#ffffff00');
+      c.fillStyle=grad;c.fillRect(x-radius,y-radius,2*radius,2*radius);
+    }
+  });
+  const fog=new T.MeshBasicMaterial({map:bankMap,transparent:true,side:T.DoubleSide,depthWrite:false,fog:false});
+  const banks=[[-20,3,-45,85,10],[22,1.8,-74,91,8],[5,5,-113,168,21],[59,1,-65,81,10],
+    [-85,3,-105,156,20],[-64,2,-81,102,12]].map(([x,y,z,w,h])=>{
+    const a=new T.Mesh(new T.PlaneGeometry(w,h),fog);
+    a.position.set(x,y,z);a.renderOrder=6;root.add(a);return {a,x};
+  });
+
+  return (time,dusk)=>{
+    boats.forEach(f=>f(time));
+    banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});
+    fog.opacity=.49;
+    fog.color.setHex(0xd4e6e6).lerp(new T.Color(0x234456),dusk);
+    lights.forEach((s,i)=>s.material.opacity=.99+dusk*.46+.06*Math.sin(time*2+i));
+  };
+}

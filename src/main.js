@@ -1,0 +1,409 @@
+import * as T from 'three';
+import {ocean,SUN_AZ} from './sea';
+import {createWorld,LENGTH} from './world';
+import {HEIGHT,closestDock,viewpoint,travel,routeHome,clearWater,floorAt,onWood} from './explore';
+import sound from './audio';
+import {drawChart} from './chart';
+import {bindGesture} from './input';
+import {climate,precipitation} from './weather';
+import stoneSrc from './stone.webp';
+import skySrc from './sky.webp';
+import woodSrc from './wood.jpg';
+import normSrc from './normal.jpg';
+const $=id=>document.getElementById(id);
+const canvas=$('world');
+document.querySelectorAll('svg:not([viewBox])').forEach(x=>x.setAttribute('viewBox','0 0 24 24'));
+const clamp=T.MathUtils.clamp;
+const lerp=T.MathUtils.lerp;
+async function main(){
+  const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false});
+  const scene=new T.Scene(), cam=new T.PerspectiveCamera(58,1,.043,2400);
+  const loader=new T.TextureLoader();
+  const [sky,wood,norm,stone]=await Promise.all([skySrc,woodSrc,normSrc,stoneSrc].map(url=>loader.loadAsync(url)));
+  const env=climate(),water=ocean(scene,sky,renderer,env),world=createWorld(scene,wood,norm,stone,renderer,env);
+  const air=precipitation(scene,env,renderer);
+  const seasons=[
+    ['sun','暮色海岸','坐下看日落','再看一次日落','看太阳沉入海面'],
+    ['snow','雪落海湾','坐下看雪','再看一次飘雪','看雪落在灯塔和海湾上'],
+    ['rain','烟雨江南','坐下听雨','再听一场雨','听雨落在江南的屋檐和水面上']
+  ];
+  function readPref(key,fallback){
+    try{return localStorage.getItem('coast.'+key)||fallback;}catch{return fallback;}
+  }
+  function savePref(key,value){
+    try{localStorage.setItem('coast.'+key,value);}catch{}
+  }
+  let weather=2,sailing=false,route=[],blocked=0;
+  function selectWeather(index){
+    weather=index;
+    env.weather.value=index;
+    if(sailing){
+      const safe=clearWater(px,d,weather);
+      if(safe.x!==px||safe.d!==d){
+        px=safe.x;d=safe.d;vx=vz=0;msg('已移至附近的开阔水面');
+      }
+    }
+    const [id,name,,,description]=seasons[index];
+    document.body.dataset.weather=id;
+    $('sceneName').textContent=name;
+    $('guideTitle').textContent=name;
+    $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。集齐主栈桥上的七颗星芒，夜空会有惊喜。';
+    seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
+    savePref('scene',id);
+    sound.weather(index);updateMirror=true;goal();reveal();
+  }
+  const keys=new Set();
+  let t=0,px=0,d=0,vx=0,vz=0,walk=0,bob=0,count=0,dusk=0;
+  let yaw=(innerWidth/innerHeight<.62?.145:.115),pitch=-.073,lookX=yaw,lookY=pitch,mode='game',phase='walk',watchStart=0,watchProgress=0;
+  let lastInput=0;
+  function reveal(){lastInput=t;$('ui').classList.remove('quiet');}
+  ['pointerdown','pointermove','keydown'].forEach(name=>addEventListener(name,reveal,{capture:true}));
+  let moving=false,auto=false,zoom=1,drag=false,jx=0,jy=0,toastTime=0;
+  let updateMirror=true,framing=false,photoURL,quality='high';
+  const shooting=[];
+  function resize(){
+    const maxPixels={high:2654208,ultra:8294400,smooth:1000000}[quality];
+    const w=innerWidth,h=innerHeight;
+    const density=quality==='smooth'?Math.min(devicePixelRatio*.76,1.16):quality==='ultra'?Math.max(devicePixelRatio,1.5):devicePixelRatio;
+    const scale=Math.min(density,Math.sqrt(maxPixels/w/h));
+    cam.aspect=w/h;cam.fov=clamp(61-8*cam.aspect+6,52,66);
+    cam.updateProjectionMatrix();
+    renderer.setSize(Math.round(w*scale),Math.round(h*scale),false);updateMirror=true;
+  }
+  resize();addEventListener('resize',resize);
+  $('quality').onchange=e=>{quality=e.target.value;resize();};
+  function msg(s,duration=3){
+    $('message').textContent=s;$('message').style.opacity=s?'1':'0';toastTime=t+duration;
+  }
+  function goal(){
+    const near=!sailing&&viewpoint(px,d);
+    $('boat').hidden=phase!=='walk'||(!sailing&&!near);
+    $('boat').querySelector('span').textContent=sailing?'返回码头':'上船';
+    $('watch').hidden=phase==='walk'&&!near;
+    $('watch').textContent=phase==='walk'?seasons[weather][2]:phase==='watch'?'起身':seasons[weather][3];
+    $('auto').hidden=sailing||phase==='watch'||(near&&phase==='walk');
+    $('touchpad').classList.toggle('off',phase!=='walk');
+    if(phase==='end')$('auto').querySelector('span').textContent='重新出发';
+    $('hint').style.opacity=phase==='walk'&&Math.hypot(px,d)<1.5?'1':'0';
+  }
+  function setAuto(a) {
+    auto=a;blocked=0;
+    if(!a)route=[];
+    $('auto').querySelector('span').textContent=a?'暂停漫步':'自动漫步';
+    $('auto').querySelector('path').setAttribute('d',a?'M8 6v12m8-12v12':'m5 7 5 5-5 5m8-10 5 5-5 5');
+    goal();
+  }
+  function toggleAuto(){
+    if(mode!=='game')return;
+    if(phase==='end'){restart();return;}
+    if(phase!=='walk'||sailing||viewpoint(px,d))return;
+    if(!auto){
+      route=routeHome(px,d);
+      if(!route){msg('请移到开阔处再开始漫步');return;}
+      if(route.length)msg('正沿小路返回主栈桥');
+      vx=vz=0;
+    }
+    setAuto(!auto);
+  }
+  function jump(place){
+    sailing=!!place.boat;phase='walk';watchProgress=0;
+    vx=vz=walk=bob=0;
+    px=place.x;d=place.d;
+    yaw=lookX=place.yaw;
+    pitch=lookY=place.pitch??(sailing?-.154:-.073);
+    framing=false;$('center').hidden=true;
+    cam.position.y=sailing?1.46:floorAt(px,d)+1.63;
+    setAuto(false);setMode('game');updateMirror=true;
+    msg(place.name,1.6);reveal();
+  }
+  function boat(){
+    if(mode!=='game'||phase!=='walk')return;
+    if(sailing){
+      const a=closestDock(px,d);
+      jump({x:a.x,d:a.end-.66,yaw:.09,name:'已返回'+a.name});
+      return;
+    }
+    const a=viewpoint(px,d);
+    if(!a)return;
+    const exit=clearWater(a.x,a.end+4.2,weather);
+    jump({...exit,yaw:0,boat:true,name:'滑动转向，向前划船'});
+  }
+  function openMap(){
+    if(mode==='map'){closePanel();return;}
+    if(mode!=='game')return;
+    setMode('map');
+    drawChart($('chart'),weather,px,d,yaw,jump);
+  }
+  function setMode(m){
+    mode=m;
+    $('ui').hidden=mode!=='game';
+    $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map';
+    $('atlas').hidden=mode!=='map';
+    $('guide').hidden=mode!=='menu';$('photo').hidden=mode!=='photo';
+    $('viewfinder').hidden=mode!=='camera';
+    $('shade').hidden=mode==='camera';
+    keys.clear();releaseStick();releaseLook();
+    if(mode==='game'||mode==='camera')canvas.focus({preventScroll:true});
+    if(mode==='game')setZoom(1);
+    if(mode==='menu'){
+      $('distance').textContent=Math.round(Math.hypot(px,LENGTH-d))+' 米';
+      $('progress').innerHTML=world.stars.map(s=>s.got?'✦':'<span>✦</span>').join('');
+      $('progress').setAttribute('aria-label','星芒 '+count+' / 7');
+      $('tips').textContent=matchMedia('(pointer: coarse)').matches?'左手推摇杆，右手滑动看四周。点准星回正。点地图可直接前往各处。':'WASD 或方向键行走，按住 Shift 快走。拖动环顾，R 回正，1 / 2 / 3 切换天气。G 地图，B 上船或返回码头，空格自动漫步，E 坐下或起身，C 拍照，M 声音，F 全屏。';
+    }
+  }
+  function setZoom(q){
+    zoom=clamp(q,1,3);cam.zoom=zoom;cam.updateProjectionMatrix();updateMirror=true;
+    $('mag').textContent=zoom.toFixed(1)+'×';
+  }
+  function watch(){
+    if(mode!=='game'||$('watch').hidden)return;
+    if(phase==='watch'){
+      phase='walk';watchProgress=0;msg('');setAuto(false);centerView();return;
+    }
+    phase='watch';reveal();setAuto(false);watchProgress=0;watchStart=.25;dusk=.25;
+    const site=closestDock(px,d);
+    px=clamp(px,site.x-1.8,site.x+1.8);vx=vz=0;releaseLook();releaseStick();centerView();
+    shooting.forEach(s=>s.visible=false);
+    msg('');goal();
+  }
+  function restart(){
+    sailing=false;cam.position.y=HEIGHT+1.63;
+    phase='walk';watchProgress=dusk=walk=vx=vz=bob=d=px=count=0;pitch=lookY=-.073;yaw=lookX=(cam.aspect<.62?.145:.115);
+    framing=false;$('center').hidden=true;world.stars.forEach(s=>s.got=false);shooting.forEach(s=>s.visible=false);
+    $('total').textContent='0 / 7';msg('');setMode('game');setAuto(false);updateMirror=true;
+  }
+  function photo(){
+    if(mode==='camera'){capture();return;}
+    if(mode==='game')setMode('camera');
+  }
+  async function capture(){
+    if(mode!=='camera')return;
+    mode='saving';sound.click();
+    const width=cam.aspect>=1?3840:Math.round(3840*cam.aspect);
+    const height=cam.aspect>=1?Math.round(width/cam.aspect):3840;
+    renderer.setSize(width,height,false);
+    world.update(t,dusk,false);water(cam,t,dusk,true);
+    renderer.render(scene,cam);
+    const result=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    resize();renderer.render(scene,cam);
+    const blob=await result;
+    if(!blob){setMode('game');msg('照片生成失败，请重试');return;}
+    if(photoURL)URL.revokeObjectURL(photoURL);
+    photoURL=URL.createObjectURL(blob);$('save').href=$('shot').src=photoURL;
+    $('save').download=seasons[weather][1]+'-'+$('clock').textContent.replace(':','')+'.png';
+    setMode('photo');
+  }
+  function closePanel(){if(mode!=='saving')setMode('game');}
+  function menu(){if(mode==='game')setMode('menu');else closePanel();}
+  function toggleSound(){$('sound').setAttribute('aria-pressed',sound.toggle());}
+  async function fullscreen(){
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}
+    catch(e){msg('浏览器未能进入全屏');}
+  }
+  if(!document.fullscreenEnabled)$('full').hidden=true;
+  document.addEventListener('fullscreenchange',()=>{
+    $('full').querySelector('path').setAttribute('d',document.fullscreenElement?'M9 4v5H4m11-5v5h5m0 6h-5v5M9 20v-5H4':'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5');
+  });
+  const actions={mapButton:openMap,boat,sound:toggleSound,full:fullscreen,camera:photo,shutter:capture,menu,count:menu,
+    center:centerView,sun:()=>selectWeather(0),snow:()=>selectWeather(1),rain:()=>selectWeather(2),restart,resume:closePanel,back:closePanel,auto:toggleAuto,watch,
+    zoomOut:()=>setZoom(zoom-.5),zoomIn:()=>setZoom(zoom+.5),again:()=>setMode('camera')};
+  Object.entries(actions).forEach(([id,f])=>$(id).onclick=f);
+  document.querySelectorAll('article .exit').forEach(x=>x.onclick=closePanel);
+  // A tap following a camera swipe may end without a synthesized mouse click.
+  // Complete short taps on release, leaving vertical swipes to the scrollable panel.
+  document.querySelectorAll('button').forEach(button=>{
+    let tap;
+    button.addEventListener('touchstart',e=>{
+      tap=e.changedTouches[0];
+    },{passive:true});
+    button.addEventListener('touchcancel',()=>{tap=null;});
+    button.addEventListener('touchend',e=>{
+      const up=e.changedTouches[0];
+      if(!tap||up.identifier!==tap.identifier)return;
+      const start=tap;tap=null;
+      if(!e.cancelable||Math.hypot(start.clientX-up.clientX,start.clientY-up.clientY)>14)return;
+      if(!button.contains(document.elementFromPoint(up.clientX,up.clientY)))return;
+      e.preventDefault();
+      button.click();
+    },{passive:false});
+  });
+  $('panel').onclick=e=>{if(e.target===$('panel'))closePanel();};
+  const movement=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
+  addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return;
+    if(e.code==='Escape'){menu();return;}
+    if(e.code==='KeyG'&&!e.repeat){openMap();return;}
+    if(mode==='map'||mode==='menu'||mode==='photo'||mode==='saving')return;
+    sound.start();
+    if(e.code==='Space'||movement.includes(e.code)) e.preventDefault();
+    if(e.repeat)return;
+    if(e.code==='Enter'&&e.target.closest('button'))return;
+    keys.add(e.code);
+    if(movement.includes(e.code)&&auto)setAuto(false);
+    if(mode==='game'&&['Digit1','Digit2','Digit3'].includes(e.code))selectWeather(Number(e.code.slice(-1))-1);
+    const f={KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyF:fullscreen,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
+    if(f[e.code])f[e.code]();
+  });
+  addEventListener('keyup',e=>keys.delete(e.code));
+  addEventListener('pointerdown',e=>{if(!e.target.closest('#sound'))sound.start();},{capture:true});
+  for(const key of ['swipe','sensitivity']){
+    const el=$(key);
+    el.value=readPref(key,el.value);
+    el.oninput=()=>savePref(key,el.value);
+  }
+  function centerView(){
+    const player=phase==='walk',angle=player?(cam.aspect<.62?.145:.115):SUN_AZ;
+    lookX=angle+Math.round((yaw-angle)/(Math.PI*2))*Math.PI*2;
+    lookY=sailing?-.154:player?-.073:.019;
+    framing=true;$('center').hidden=true;
+  }
+  const releaseLook=bindGesture(canvas,{
+    begin(){drag=true;reveal();sound.start();},
+    move(x,y,dx,dy,touch){
+      if(mode!=='game'&&mode!=='camera')return;
+      const axis=touch?Number($('swipe').value):-1;
+      const scale=touch?1.49/clamp(Math.min(innerHeight,innerWidth),370,650):1.65/Math.max(500,Math.min(innerHeight,innerWidth));
+      const rate=scale*axis*Number($('sensitivity').value)/100/zoom;
+      if(framing){lookX=yaw;lookY=pitch;}
+      framing=false;
+      lookX+=dx*rate;
+      lookY=clamp(lookY-dy*rate*(touch?.78:1),-1.34,1.37);
+      if(touch){yaw=lookX;pitch=lookY;}
+      updateMirror=true;$('center').hidden=false;reveal();
+    },
+    end(){drag=false;}
+  });
+  canvas.onwheel=e=>{if(mode==='camera')setZoom(zoom-Math.sign(e.deltaY)*.25);};
+  const pad=$('touchpad');
+  function joystick(x,y){
+    const b=pad.getBoundingClientRect(),r=b.width*.31,dx=x-b.x-b.width/2,dy=y-b.y-b.height/2;
+    const q=Math.max(r,Math.hypot(dx,dy));jx=dx/q;jy=dy/q;
+    $('nub').style.transform='translate('+r*jx+'px,'+r*jy+'px)';
+  }
+  const releaseStick=bindGesture(pad,{
+    begin(x,y){sound.start();if(auto)setAuto(false);joystick(x,y);},
+    move:joystick,
+    end(){jx=jy=0;$('nub').style.transform='';}
+  });
+  window.addEventListener('blur',()=>keys.clear());
+  document.addEventListener('visibilitychange',()=>{sound.visibility();prev=performance.now();});
+  function down(a,b){return +(keys.has(a)||keys.has(b));}
+  function step(dt){
+    let forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')-jy;
+    let across=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')+jx;
+    let dx=Math.cos(yaw)*across+Math.sin(yaw)*forward,dz=Math.cos(yaw)*forward-Math.sin(yaw)*across;
+    const fast=down('ShiftLeft','ShiftRight');
+    let speed=sailing?(fast?9:5.7):(fast?5.65:2.75);
+    const lastD=d,lastX=px;
+    if(auto&&route.length){
+      const dest=route[0],r=Math.hypot(dest.x-px,dest.d-d);
+      const amount=Math.min(1,dt*3.2/Math.max(r,.001));
+      const next=travel(px,d,(dest.x-px)*amount,(dest.d-d)*amount,false,weather);
+      px=next.x;d=next.d;
+      if(Math.hypot(dest.x-px,dest.d-d)<.012)route.shift();
+    }else{
+      if(auto){
+        const nextStar=world.stars.find(s=>!s.got&&s.d>d-1);
+        dx=clamp(((nextStar?.x??0)-px)*1.23,-.59,.59);dz=1;speed=1.87;
+      }
+      const q=speed/Math.max(1,Math.hypot(dx,dz));
+      const ease=1-Math.exp(-dt*(sailing?3.5:11));
+      vx=lerp(vx,dx*q,ease);vz=lerp(vz,dz*q,ease);
+      const next=travel(px,d,vx*dt,vz*dt,sailing,weather);
+      px=next.x;d=next.d;
+    }
+    const length=Math.hypot(d-lastD,px-lastX);
+    moving=length>.0001;
+    if(auto){
+      blocked=moving?0:blocked+dt;
+      if(blocked>.65){setAuto(false);msg('前方有障碍，可打开地图返回栈桥');}
+    }
+    const stride=sailing?4:.985;
+    if(Math.floor(walk/stride)<Math.floor((walk+length)/stride)){
+      if(sailing)sound.paddle();
+      else sound.step(onWood(px,d));
+    }
+    walk+=length; bob=lerp(bob,moving&&!sailing?1:0,1-Math.exp(-dt*7));
+    for(const s of world.stars){
+      if(!s.got&&Math.hypot(s.d-d,s.x-px)<1.15){
+        s.got=true;sound.chime(count);count++;$('total').textContent=count+' / 7';
+        if(count===7)msg('星芒集齐了，夜里会有流星',3.3);
+        else if(count===1)msg('拾到第一颗星芒',2);
+      }
+    }
+    if(d>=LENGTH-.04&&auto)setAuto(false);
+    if(viewpoint(px,d)!==viewpoint(lastX,lastD)||(Math.hypot(px,d)<1.5)!==(Math.hypot(lastX,lastD)<1.5))goal();
+  }
+  for(let i=0;i<7;i++){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute([0,0,0,10,4,0],3));
+    geo.setAttribute('color',new T.Float32BufferAttribute([1,.83,.59,.03,.04,.1],3));
+    const star=new T.Line(geo,new T.LineBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,fog:false}));
+    star.visible=false;scene.add(star);shooting.push(star);
+  }
+  function update(dt){
+    t+=dt;sound.tick();
+    $('ui').classList.toggle('quiet',phase!=='walk'&&t-lastInput>3.3&&t>toastTime&&!drag);
+    if(t>toastTime)$('message').style.opacity='0';
+    const isWalk=phase==='walk';
+    if(isWalk){
+      if(mode==='game')step(dt);
+      dusk=lerp(dusk,clamp(d/LENGTH,0,1)*.25,1-Math.exp(-dt*2));
+    }else{
+      moving=false;bob=0;
+      if(phase==='watch'){
+        watchProgress=clamp(watchProgress+dt/42,0,1);
+        dusk=lerp(watchStart,1,watchProgress);
+        if(watchProgress>=1){
+          phase='end';reveal();goal();msg(count===7?'七颗星芒，化作了流星。':'晚安，'+seasons[weather][1]+'。',5);sound.finish();
+        }
+      }
+    }
+    shooting.forEach((s,i)=>{
+      const q=phase==='end'?((t-endTime-i*1.15)%21):0;
+      s.visible=q>0&&q<1.48&&count===7;
+      if(s.visible){
+        s.position.set(px+5+((i*47)%53)-q*18,12+((i*7)%24)-q*8,d*-1-74);
+        s.material.opacity=Math.sin(q*pi/1.48);
+      }
+    });
+    if(phase!=='end')endTime=t;
+    const minutes=Math.round(17*60+42+40*dusk);
+    const label=Math.floor(minutes/60)+':'+String(minutes%60).padStart(2,'0');
+    if($('clock').textContent!==label)$('clock').textContent=label;
+    const rate=framing?5:21;
+    yaw=lerp(yaw,lookX,1-Math.exp(-dt*rate));pitch=lerp(pitch,lookY,1-Math.exp(-dt*rate));
+    cam.rotation.set(pitch,yaw*-1,0,'YXZ');
+    world.boat.visible=sailing;
+    if(sailing){
+      world.boat.position.set(px,.058*Math.sin(t*1.51)+.026*Math.sin(t*2.33),-d);
+      world.boat.rotation.set(.026*Math.cos(t*1.51),-yaw,.022*Math.sin(t*1.82),'YXZ');
+    }
+    const height=sailing?1.46+world.boat.position.y:floorAt(px,d)+1.63-(isWalk?0:.59);
+    cam.position.y=lerp(cam.position.y,height+.039*Math.sin(walk*6.38)*bob,1-Math.exp(-dt*(isWalk?19:3.2)));
+    cam.position.x=px+.023*Math.sin(walk*3.19)*bob;cam.position.z=-d;
+
+    if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
+    air(t,dusk);
+    world.update(t,dusk,mode==='game'&&phase==='walk');
+    updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
+    water(cam,t,dusk,updateMirror);updateMirror=false;
+  }
+  const pi=Math.PI;
+  let endTime=0,prev=performance.now();
+  cam.position.y=HEIGHT+1.63;
+  let first=true;
+  function frame(now){
+    const dt=Math.min(.12,Math.max(.001,(now-prev)*.001));prev=now;
+    if(mode==='game'||mode==='camera'){
+      update(dt);renderer.render(scene,cam);
+      if(first){first=false;requestAnimationFrame(()=>{$('loading').style.opacity=0;$('loading').style.pointerEvents='none';setTimeout(()=>$('loading').hidden=true,430);});}
+    }
+    requestAnimationFrame(frame);
+  }
+  const pref=readPref('scene','rain');
+  selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):2);
+  frame(prev);
+}
+main().catch(err=>{console.error(err);$('loading').querySelector('span').textContent='无法启动 3D 场景，请使用支持 WebGL 2 的浏览器并开启硬件加速。';});

@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "esbuild": "^0.24.2",
+    "three": "^0.170.0"
+  },
+  "name": "dusk-coast",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "build": "node build.cjs",
+    "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory dist"
+  }
+}
