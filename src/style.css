@@ -161,3 +161,61 @@ body.fps #auto::before{content:"Space"}
 body.fps #watch::before{content:"E"}
 @media(max-width:630px){body.fps #fpsKeys>span:not(:first-child){display:none}}
 @media(max-width:430px){body.fps #fpsKeys{display:none}body.fps footer{justify-content:end}}
+
+/* Tide dash */
+#arenaButton{color:#ffebbd;background:#1928389e;border-color:#ffdf9fa6;margin-left:auto;margin-right:11px;padding:0 17px}
+#room{background:linear-gradient(150deg,#25404af7,#101d2bf7);padding:28px;width:min(426px,94vw)}
+#room h2{margin:8px 0 18px;overflow-wrap:anywhere}
+#room p{margin:14px 0;color:#faf4e8;font-size:14px}
+#room small{display:block;font-size:12px;color:#bfcfd1;line-height:1.7}
+#room .eyebrow,#room strong,#practice,#roomStatus{color:var(--gold);letter-spacing:.09em}
+#room .entry{display:flex;gap:12px;align-items:center;white-space:nowrap}
+#room input{user-select:text;pointer-events:auto;font:inherit;font-size:16px;color:inherit;background:#06142066;padding:10px 14px;border:1px solid #fff3;border-radius:12px;min-width:0;flex:1}
+#room input:focus{outline:1px solid var(--gold)}
+#room input::placeholder{color:#b2bfc9}
+#roomCode{text-transform:uppercase}
+#hostRoom,#practice{width:100%;margin:16px 0}
+#roomStatus:not(:empty){margin:14px 0 0;font-size:14px}
+#room button:disabled{opacity:.5;cursor:default}
+#room strong{font-size:18px;user-select:text}
+#invite{gap:6px;flex-wrap:wrap}
+#copyLink{padding:0 12px;font-size:13px;height:36px}
+#roster span{overflow-wrap:anywhere;max-width:80%}
+#battle>*,#battle{position:absolute}
+#battle,#impact{inset:0}
+body.playing :is(header,footer,#message,#center,#watch),body.fps #arenaButton{display:none}
+#impact{transition:box-shadow .22s}
+#impact.hurt{box-shadow:inset 0 0 16vmin #ff3846;transition:none}
+#impact.rush{box-shadow:inset 0 0 13vmin #88fbffb0;transition:none}
+#vitals,#ranking,#timer,#radar,#pauseBattle{background:#091c2fcc;border:1px solid #e1f6ff4d;border-radius:16px}
+#vitals,#ranking{left:var(--x);padding:6px 14px}
+#vitals{top:var(--y);display:flex;align-items:center;gap:6px}
+#hearts{color:#ff9b9f;font-size:23px;letter-spacing:3px;line-height:32px}
+#guard{font-size:13px;color:var(--gold)}
+#ranking{top:calc(var(--y) + 54px);font-size:14px;line-height:1.8}
+#ranking div{max-width:29vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#timer,#callout,#battleHint{left:50%;translate:-50% 0;text-align:center}
+#timer{top:var(--y);font:600 24px/44px system-ui;font-variant-numeric:tabular-nums;padding:0 18px}
+#callout{top:34%;font-size:clamp(28px,6vw,64px);text-shadow:0 2px 14px #101827}
+#radar{right:var(--x);top:var(--y);width:144px;background-color:#0a1e2ebf;background-image:linear-gradient(#fff1 1px,transparent 1px),linear-gradient(90deg,#fff1 1px,transparent 1px);background-size:18px 18px}
+#pauseBattle{right:var(--x);top:calc(var(--y) + 100px);height:36px;padding:0 16px;font-size:14px}
+#battleHint{bottom:var(--y);white-space:nowrap;text-shadow:0 1px 6px #061827}
+#dash{right:var(--x);bottom:var(--y);width:88px;height:88px;border-radius:50%;font-weight:600;color:#fff0c3;flex-direction:column;background:radial-gradient(closest-side,#16303ff5 89%,transparent 91%),conic-gradient(#ffe1a0 var(--ready,360deg),#162d40aa 0);box-shadow:0 3px 20px #121d3540}
+#dash svg{width:32px;height:32px}
+body.fps #pauseBattle{display:none}
+@media(max-width:1080px){#hint>span:last-child{display:none}}
+@media(max-width:850px){#hint{display:none}footer{justify-content:end}}
+@media(pointer:coarse),(max-width:720px){
+ #battleHint{display:none}
+ #arenaButton{margin:0;padding:0 13px;position:fixed;right:var(--x);bottom:calc(var(--y) + 54px)}
+ #center{right:calc(var(--x) + 104px)}
+ #radar{width:104px}
+ #pauseBattle{top:calc(var(--y) + 72px)}
+ #timer{font-size:18px;line-height:36px;padding:0 10px}
+ #vitals,#ranking{padding:4px 9px}
+ #ranking{font-size:12px;top:calc(var(--y) + 46px)}
+ #guard{position:absolute;left:0;top:calc(100% + 130px);white-space:nowrap;text-shadow:0 1px 6px #000}
+ #room{padding:22px}
+ #dash{bottom:max(30px,env(safe-area-inset-bottom))}
+}
+@media(max-height:520px){#battleHint{display:none}#dash{bottom:var(--y)}}

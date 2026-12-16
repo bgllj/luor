@@ -2,6 +2,7 @@ import * as T from 'three';
 import {ocean,SUN_AZ} from './sea';
 import {createWorld,LENGTH} from './world';
 import {HEIGHT,closestDock,viewpoint,travel,routeHome,clearWater,floorAt,onWood} from './explore';
+import {battle} from './battle';
 import sound from './audio';
 import {drawChart} from './chart';
 import {bindGesture,bindFPS} from './input';
@@ -33,8 +34,9 @@ async function main(){
   function savePref(key,value){
     try{localStorage.setItem('coast.'+key,value);}catch{}
   }
+  let duel,solo;
   let weather=2,sailing=false,route=[],blocked=0;
-  function selectWeather(index){
+  function selectWeather(index,persist=true){
     weather=index;
     env.weather.value=index;
     if(sailing){
@@ -49,7 +51,7 @@ async function main(){
     $('guideTitle').textContent=name;
     $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。集齐主栈桥上的七颗星芒，夜空会有惊喜。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
-    savePref('scene',id);
+    if(persist)savePref('scene',id);
     sound.weather(index);updateMirror=true;goal();reveal();
   }
   const keys=new Set();
@@ -138,7 +140,7 @@ async function main(){
   }
   function openMap(){
     if(mode==='map'){closePanel();return;}
-    if(mode!=='game')return;
+    if(mode!=='game'||duel.active)return;
     setMode('map');
     drawChart($('chart'),weather,px,d,yaw,jump);
   }
@@ -146,7 +148,8 @@ async function main(){
     mode=m;
     if(mode!=='game')fps.release();
     $('ui').hidden=mode!=='game';
-    $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map';
+    $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map'&&mode!=='room';
+    $('room').hidden=mode!=='room';
     $('atlas').hidden=mode!=='map';
     $('guide').hidden=mode!=='menu';$('photo').hidden=mode!=='photo';
     $('viewfinder').hidden=mode!=='camera';
@@ -203,7 +206,7 @@ async function main(){
     $('save').download=seasons[weather][1]+'-'+$('clock').textContent.replace(':','')+'.png';
     setMode('photo');
   }
-  function closePanel(){if(mode!=='saving')setMode('game');}
+  function closePanel(){if(mode==='room')duel.close();else if(mode!=='saving')setMode('game');}
   function menu(){if(mode==='game')setMode('menu');else closePanel();}
   function toggleSound(){$('sound').setAttribute('aria-pressed',sound.toggle());}
   let switching=false;
@@ -244,7 +247,7 @@ async function main(){
     center:centerView,sun:()=>selectWeather(0),snow:()=>selectWeather(1),rain:()=>selectWeather(2),restart,resume:closePanel,back:closePanel,auto:toggleAuto,watch,
     zoomOut:()=>setZoom(zoom-.5),zoomIn:()=>setZoom(zoom+.5),again:()=>setMode('camera')};
   Object.entries(actions).forEach(([id,f])=>$(id).onclick=f);
-  document.querySelectorAll('article .exit').forEach(x=>x.onclick=closePanel);
+  document.querySelectorAll('article:not(#room) .exit').forEach(x=>x.onclick=closePanel);
   // A tap following a camera swipe may end without a synthesized mouse click.
   // Complete short taps on release, leaving vertical swipes to the scrollable panel.
   document.querySelectorAll('button').forEach(button=>{
@@ -263,7 +266,7 @@ async function main(){
       button.click();
     },{passive:false});
   });
-  $('panel').onclick=e=>{if(e.target===$('panel'))closePanel();};
+  $('panel').onclick=e=>{if(e.target===$('panel')&&!(mode==='room'&&$('roomClose').hidden))closePanel();};
   const movement=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return;
@@ -271,9 +274,12 @@ async function main(){
       e.preventDefault();fps.release();return;
     }
     if(e.code==='Escape'){
-      if(!e.repeat&&(mode!=='game'||!document.fullscreenElement))menu();
+      if(!e.repeat&&mode==='game'&&duel.active)duel.open();
+      else if(!e.repeat&&(mode!=='game'||!document.fullscreenElement))menu();
       return;
     }
+    if(mode==='room')return;
+    if(e.code==='KeyP'&&mode==='game'&&!e.repeat){duel.open();return;}
     if(e.code==='KeyF'&&!e.repeat){fullscreen();return;}
     if(e.code==='KeyG'&&!e.repeat){openMap();return;}
     if(mode==='map'||mode==='menu'||mode==='photo'||mode==='saving')return;
@@ -283,6 +289,12 @@ async function main(){
     if(e.code==='Enter'&&e.target.closest('button'))return;
     keys.add(e.code);
     if(movement.includes(e.code)&&auto)setAuto(false);
+    if(duel.active){
+      if(e.code==='Space')duel.dash();
+      if(e.code==='KeyM')toggleSound();
+      if(e.code==='KeyR')centerView();
+      return;
+    }
     if(mode==='game'&&['Digit1','Digit2','Digit3'].includes(e.code))selectWeather(Number(e.code.slice(-1))-1);
     const f={KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
     if(f[e.code])f[e.code]();
@@ -345,10 +357,14 @@ async function main(){
   window.addEventListener('blur',()=>keys.clear());
   document.addEventListener('visibilitychange',()=>{sound.visibility();prev=performance.now();});
   function down(a,b){return +(keys.has(a)||keys.has(b));}
-  function step(dt){
+  function direction(){
     let forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')-jy;
     let across=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')+jx;
     let dx=Math.cos(yaw)*across+Math.sin(yaw)*forward,dz=Math.cos(yaw)*forward-Math.sin(yaw)*across;
+    return {x:dx,d:dz,yaw};
+  }
+  function step(dt){
+    let {x:dx,d:dz}=direction();
     const fast=down('ShiftLeft','ShiftRight');
     let speed=sailing?(fast?9:5.7):(fast?5.65:2.75);
     const lastD=d,lastX=px;
@@ -403,7 +419,12 @@ async function main(){
     $('ui').classList.toggle('quiet',phase!=='walk'&&t-lastInput>3.3&&t>toastTime&&!drag);
     if(t>toastTime)$('message').style.opacity='0';
     const isWalk=phase==='walk';
-    if(isWalk){
+    if(duel.active){
+      const local=duel.draw(dt,yaw);
+      const ease=Math.hypot(px-local.x,d-local.d)>3?1:1-Math.exp(-dt*34);
+      px=lerp(px,local.x,ease);d=lerp(d,local.d,ease);
+      moving=true;
+    }else if(isWalk){
       if(mode==='game')step(dt);
       dusk=lerp(dusk,clamp(d/LENGTH,0,1)*.25,1-Math.exp(-dt*2));
     }else{
@@ -442,7 +463,7 @@ async function main(){
 
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
-    world.update(t,dusk,mode==='game'&&phase==='walk');
+    world.update(t,dusk,mode==='game'&&phase==='walk'&&!duel.active);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
     water(cam,t,dusk,updateMirror);updateMirror=false;
   }
@@ -452,7 +473,7 @@ async function main(){
   let first=true;
   function frame(now){
     const dt=Math.min(.12,Math.max(.001,(now-prev)*.001));prev=now;
-    if(mode==='game'||mode==='camera'){
+    if(first||mode==='game'||mode==='camera'){
       update(dt);renderer.render(scene,cam);
       if(first){first=false;requestAnimationFrame(()=>{$('loading').style.opacity=0;$('loading').style.pointerEvents='none';setTimeout(()=>$('loading').hidden=true,430);});}
     }
@@ -460,6 +481,23 @@ async function main(){
   }
   const pref=readPref('scene','rain');
   selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):2);
+  duel=battle({
+    scene,readPref,savePref,weather:()=>weather,
+    show:()=>setMode('room'),hide:()=>setMode('game'),
+    readInput:()=>mode==='game'?direction():{x:0,d:0,yaw},
+    enter(p,sky){
+      solo={px,d,yaw,pitch,phase,sailing,dusk,weather,bob,framing,lookX,lookY};
+      px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=-.07;
+      sailing=framing=false;phase='walk';vx=vz=bob=dusk=0;
+      setAuto(false);selectWeather(sky,false);msg('');
+      cam.position.y=floorAt(px,d)+1.63;
+    },
+    restore(){
+      ({px,d,yaw,pitch,phase,sailing,dusk,bob,framing,lookX,lookY}=solo);
+      selectWeather(solo.weather,false);moving=false;
+      cam.position.y=sailing?1.46:floorAt(px,d)+(phase==='walk'?1.63:1.04);
+    }
+  });
   frame(prev);
 }
 main().catch(err=>{console.error(err);$('loading').querySelector('span').textContent='无法启动 3D 场景，请使用支持 WebGL 2 的浏览器并开启硬件加速。';});

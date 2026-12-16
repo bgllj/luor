@@ -9,6 +9,16 @@
 
 沿栈桥走到观景台，坐下看日落、看雪或听雨，黄昏会在约 42 秒内过渡到夜晚。走近星芒即可拾取，集齐七颗会触发流星雨。点「自动漫步」可让游戏引导你走到观景台。
 
+## 潮汐冲刺 · 2～4 人自由对抗
+
+1. 点击「对战」或按 P。输入昵称后创建房间，把邀请链接或 6 位房间码分享给朋友。也可以选「先和陪练过两招」离线练习。
+2. 好友打开链接后点「加入」，或在对战面板输入房间码。房主等大家到齐再点「开始对战」。对局开始后暂时不能加入。
+3. 用 WASD 或手机摇杆移动，转动视角面朝对手，按空格或点「冲刺」攻击。一次冲刺约 4.3 米，冷却 1.4 秒。雷达上的箭头是自己，圆点是对手，金线标出场地边界。
+4. 撞中扣一颗心并击退对手。三颗心耗尽后，攻击者得 1 分，被击倒者 2 秒后复活并短暂获得保护，主动冲刺会结束保护。90 秒后得分最高者获胜，同分并列。房主可以开始下一局。
+5. 点「房间」或按 P 查看比分或退出，比赛不会暂停。锁定鼠标时可先按 Tab 释放。离开后恢复之前的漫步位置、天气和星芒进度。
+
+网页和游戏资源可以直接部署在 GitHub Pages。联机使用 PeerJS 公共信令服务与 WebRTC 数据通道，房主浏览器负责移动、碰撞和计分。房主需保持页面在前台，退出会解散房间。没有账号和持久战绩。只和信任的朋友分享房间码，点对点连接可能让对方获知网络地址。公共服务不可用或网络限制 WebRTC 时可能无法建房或加入，单人和陪练不受影响。
+
 ## 探索路线
 
 - 在起点转身，沿林间小路走到松林营地或望海坡。沿岸往左或往右走，能到西码头或东码头。岸上东西跨度约 136 米。
@@ -29,6 +39,6 @@
 
 ## 开发
 
-建议使用 Node.js 20 或更新版本。用 `npm ci` 安装依赖，`npm test` 检查导航和碰撞，`npm run build` 构建单文件游戏，`npm start` 用 Python 3 在 3000 端口提供预览。构建会同步更新根目录和 `dist` 下的 `index.html`，可以直接发布到静态托管服务。
+建议使用 Node.js 20 或更新版本。用 `npm ci` 安装依赖，`npm test` 检查导航、碰撞和对战规则，`npm run build` 构建单文件游戏，`npm start` 用 Python 3 在 3000 端口提供预览。构建会同步更新根目录和 `dist` 下的 `index.html`，可以直接发布到静态托管服务。
 
-渲染引擎使用 Three.js（MIT），天空和材质来自 Poly Haven 的 CC0 资源 [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky)、[Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) 与 [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry)。风浪、水面反射、雨雪、光照、模型和声音在本地实时生成。
+联机使用 PeerJS（MIT），渲染引擎使用 Three.js（MIT），天空和材质来自 Poly Haven 的 CC0 资源 [Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky)、[Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) 与 [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry)。风浪、水面反射、雨雪、光照、模型和声音在本地实时生成。
