@@ -27,21 +27,40 @@ function traveller(id){
   part(new T.BoxGeometry(.41,.54,.22),dark,0,.82,.28);
   part(new T.BoxGeometry(.34,.08,.03),trim,0,.94,.4);
   for(const side of [-1,1]){
-    feet.push(part(new T.CapsuleGeometry(.104,.26,4,9),dark,side*.15,.24,0));
+    const boot=new T.Group();boot.position.set(side*.15,.44,0);group.add(boot);feet.push(boot);
+    part(new T.CapsuleGeometry(.104,.26,4,9),dark,0,-.2,0,boot);
+    part(new T.CylinderGeometry(.12,.112,.06,12),trim,0,-.216,0,boot);
+    part(new T.SphereGeometry(.13,12,8),dark,0,-.304,-.05,boot).scale.z=1.3;
+    part(new T.CylinderGeometry(.125,.13,.045,12),fabric,0,-.407,-.05,boot).scale.z=1.32;
     part(new T.CapsuleGeometry(.104,.23,4,9),fabric,side*.32,-.08,-.13,arms).rotation.x=1.25;
     part(new T.SphereGeometry(.105,12,8),dark,side>0?.25:.1,-.115,side>0?-.34:-.52,arms);
     if(side<0)part(new T.CapsuleGeometry(.086,.35,4,9),fabric,-.104,-.143,-.374,arms)
       .rotation.set(Math.PI/2,-1.01,0,'YXZ');
-    part(new T.SphereGeometry(.13,10,8),dark,side*.15,.136,-.05).scale.z=1.3;
+    part(new T.SphereGeometry(.12,12,8),trim,side*.322,-.025,-.037,arms);
+    part(new T.SphereGeometry(.051,12,8),light,side*.378,1.45,-.04).scale.x=.4;
     part(new T.CylinderGeometry(.07,.06,.084,10),trim,side*.34,1.45,-.04).rotation.z=Math.PI/2;
   }
   part(new T.CylinderGeometry(.23,.41,.8,14),fabric,0,.8,0);
   part(new T.CylinderGeometry(.396,.417,.06,14),light,0,.44,0);
   part(new T.SphereGeometry(.35,20,16),fabric,0,1.47,0);
   part(new T.SphereGeometry(.295,18,14),dark,0,1.45,-.11).scale.y=.82;
-  for(const x of [-.102,.102])part(new T.SphereGeometry(.033,10,8),light,x,1.46,-.39).scale.y=1.8;
+  // Raised enamel rim, tinted faceplate and small reflected highlights.
+  const visor=new T.MeshPhongMaterial({color:0x10283b,specular:0x66b6d6,shininess:48});
+  part(new T.SphereGeometry(.273,24,16),visor,0,1.45,-.158).scale.y=.76;
+  part(new T.TorusGeometry(.258,.014,8,32),trim,0,1.45,-.254).scale.y=.78;
+  part(new T.SphereGeometry(.028,10,6),enamel,-.109,1.56,-.364).scale.set(1.65,.39,.4);
+  part(new T.CylinderGeometry(.29,.317,.095,18),dark,0,.785,0);
+  part(new T.CylinderGeometry(.3,.304,.026,18),trim,0,.82,0);
+  part(new T.OctahedronGeometry(.076),trim,0,.786,-.32);
+  part(new T.OctahedronGeometry(.043),light,0,.786,-.366);
+  for(const x of [-.102,.102])part(new T.SphereGeometry(.033,10,8),light,x,1.46,-.418).scale.y=1.8;
   part(new T.CylinderGeometry(.35,.32,.13,16),light,0,1.16,0);
-  part(new T.BoxGeometry(.175,.045,.56),light,.19,1.1,.47).rotation.x=.28;
+  const scarf=new T.Group();scarf.position.set(.15,1.14,.26);group.add(scarf);
+  for(const side of [-1,1]){
+    const length=side>0?.55:.39;
+    part(new T.BoxGeometry(.11,.037,length),fabric,side*.067,0,length/2,scarf);
+    part(new T.BoxGeometry(.112,.039,.033),trim,side*.067,0,length-.065,scarf);
+  }
   const ring=part(new T.TorusGeometry(.59,.036,6,40),light,0,.12,0);
   ring.rotation.x=Math.PI/2;
   const canvas=document.createElement('canvas');
@@ -75,6 +94,8 @@ function traveller(id){
     arms.position.z=flash*.08;
     pulse.scale.setScalar(1+flash*1.9);
     feet[0].rotation.x=step*.65;feet[1].rotation.x=-step*.65;
+    scarf.rotation.set(.8-.43*Math.abs(step)+.09*Math.sin(stride),.22+.18*step,.1);
+
     fabric.emissiveIntensity=p.shield?.85:.16;
     ring.scale.setScalar(p.shield?1.42:1);
   }

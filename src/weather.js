@@ -148,6 +148,22 @@ export function weatherMaterial(mat,uniforms,kind='general'){
           outgoingLight+=vec3(.64,.232,.052)*lamp*(.33+.67*up)*(.35+.85*late);
         #endif
       }
+      #ifdef PATH_SNOW
+        if(weather<.5 && vUp.y>.6){
+          vec2 deck=vPlace.xz;
+          if(abs(deck.x)>32.)deck-=vec2(sign(deck.x)*38.,11.);
+          vec3 eye=normalize(cameraPosition-vPlace);
+          float grazing=pow(1.-clamp(eye.y,0.,1.),3.);
+          float varnish=.4+.6*grain(deck*vec2(2.6,32.));
+          float sunset=pow(max(0.,dot(eye,normalize(vec3(-.31,.13,.95)))),65.);
+          float lampZ=mod(deck.y+2.92+(deck.x<0.?0.:6.18)+6.18,12.36)-6.18;
+          vec2 lamp=vec2(abs(deck.x)-1.5,lampZ);
+          float edge=smoothstep(.08,.42,length(lamp));
+          outgoingLight*=.62+.38*edge;
+          outgoingLight+=varnish*grazing*(vec3(.068,.075,.11)+vec3(.73,.29,.065)*sunset)*(1.-.92*evening);
+          outgoingLight+=vec3(.56,.19,.032)*exp(-1.65*length(lamp))*(.38+varnish)*edge;
+        }
+      #endif
       #include <opaque_fragment>
     `);
     if(kind!=='general')shader.fragmentShader='#define '+kind+' 1\n'+shader.fragmentShader;

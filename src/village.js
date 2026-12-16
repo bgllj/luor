@@ -10,6 +10,18 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     const g=new T.Group();g.position.set(x,0,z);g.rotation.y=yaw;root.add(g);return g;
   };
   const plank=matte(0x342622),trim=matte(0x191d20),wall=matte(0xeee7d7);
+  // Bake soft eave shadows and stained limewash once for all waterfront facades.
+  const plaster=tex(256,256,c=>{
+    const shade=c.createLinearGradient(0,0,0,256);
+    for(const [stop,color] of [[0,'#73675f'],[.21,'#eee1cb'],[.68,'#fff6e9'],[1,'#a89683']])
+      shade.addColorStop(stop,color);
+    c.fillStyle=shade;c.fillRect(0,0,256,256);
+    c.fillStyle='#54352309';
+    for(let i=0;i<950;i++)c.fillRect((i*107)%257,(i*i*13)%263,1+i%4,2+i%11);
+  });
+  plaster.colorSpace=T.SRGBColorSpace;
+  const facade=matte(0xfff6ef,{map:plaster});
+  const amber=new T.MeshBasicMaterial({color:0xff892e});
   const darkTile=matte(0x253237,{side:T.DoubleSide,vertexColors:true});
   const masonry=matte(0x8b9088,{map:stoneTex,side:T.DoubleSide});
   const lit=new T.MeshBasicMaterial({color:0xffb358}),red=new T.MeshBasicMaterial({color:0xff390f});
@@ -67,7 +79,7 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     for(let j=0;j<houses;j++){
       const cx=(j+.5)*9-extent*.5,h=j%3===0?5.17:7.9,cz=-2.47-rand()*.9;
       const face=cz+3.51;
-      b.box(wall,cx,(h+1)/2,cz,8.56,h-1,7);
+      b.box(facade,cx,(h+1)/2,cz,8.56,h-1,7);
       roof(b,cx,h,cz,9.41,9.21,1.92);
       for(const edge of [-1,1]){
         const end=cx+edge*4.25;
@@ -80,7 +92,7 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
         for(let k=-1;k<=1;k++){
           const u=cx+k*2.67;
           b.box(plank,u,center,face,1.91,1.88,.18);
-          b.box(rand()>.42?lit:trim,u,center,face+.117,1.66,1.66,.046);
+          b.box(rand()>.42?((j+k+floor)%3?lit:amber):trim,u,center,face+.117,1.66,1.66,.046);
           for(let a=-2;a<=2;a++)b.box(plank,u+a*.31,center,face+.159,.064,1.65,.058);
           for(const side of [-1,1])b.box(plank,u,center+side*.43,face+.169,1.81,.078,.071);
         }
@@ -88,6 +100,8 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
       if(h>6){
         b.box(darkTile,cx,4.3,face+.76,8.64,.135,1.71,[.26,0,0]);
         b.box(plank,cx,4.04,face+1.57,8.58,.16,.16);
+        b.box(plank,cx,5.02,face+1.17,8.6,.11,.12);
+        for(let n=-8;n<=8;n++)b.box(plank,cx+n*.51,4.64,face+1.17,.065,.76,.068);
       }
       for(const u of [-3.87,-1.31,1.31,3.87])
         b.cyl(plank,cx+u,2.57,face+1.18,.1,.15,3.12,8);
@@ -214,7 +228,7 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
   return (time,dusk,sunset)=>{
     boats.forEach(f=>f(time));
     banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});
-    fog.opacity=sunset?.19:.49;
+    fog.opacity=sunset?.26:.49;
     fog.color.setHex(sunset?0xffbf87:0xd4e6e6).lerp(new T.Color(0x234456),dusk);
     lights.forEach((s,i)=>s.material.opacity=.99+dusk*.46+.06*Math.sin(time*2+i));
   };

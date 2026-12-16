@@ -148,6 +148,10 @@ function headlands(scene,env){
           color+=vec3(.19,.105,.074)*exp(-vUv.y*11.)*(1.-.22*layer);
           color+=vec3(.2,.2,.21)*(ridge.r-.5)*1.47;
           vec3 night=vec3(.15,.111,.202)-layer*vec3(.052,.039,.061);
+          if(weather<.5){
+            float veil=exp(-max(0.,vUv.y)*10.)*(.56-.135*layer);
+            color=mix(color,vec3(.99,.54,.32)*(.66+.34*nearSun),veil);
+          }
           color=mix(color,night,pow(dusk,1.45));
           if(weather>.5){
             float f=layer/2.;

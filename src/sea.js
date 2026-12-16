@@ -201,7 +201,11 @@ export function ocean(scene, cloudMap, renderer,climate) {
         vec2 delta=vec2(dot(gradient,normalize(vec2(-dir.z,dir.x)+.00001)),dot(gradient,dir.xz));
         vec2 uv=clip.xy/clip.w*.5+.5;
         vec2 off=vec2(delta.x*.25,delta.y)*(.19+1.43/(dist+2.));
-        if(weather<.5)off*=vec2(.62,.52);
+        if(weather<.5){
+          off*=vec2(.58,.48);
+          // Short cross-ripples break up vertical light bands without smearing the skyline.
+          off.y+=w3.y*.008*(1.-smoothstep(28.,92.,dist));
+        }
         vec4 reflectedCol=texture2D(reflected,clamp(uv+off,.001,.999));
         vec3 reflectedRay=normalize(vec3(r.x,max(.016,abs(r.y)),r.z));
         vec3 c=sky(reflectedRay,0.,2.8)*vec3(.96,.95,1.);
@@ -224,7 +228,13 @@ export function ocean(scene, cloudMap, renderer,climate) {
         if(weather<.5){
           float mirrorWeight=.41+.57*pow(1.-facing,1.65);
           vec3 glass=mix(deep,land*vec3(1.,.96,.93),mirrorWeight);
+          float shimmer=pow(max(0.,1.-abs(w2.y+w3.x*.55)),10.);
+          float path=exp(-streak*24.)*(1.-smoothstep(.43,.73,dusk));
+          glass+=vec3(.32,.125,.028)*shimmer*smoothstep(.42,.93,land.r);
           sea=mix(sea,glass,reflectedCol.a);
+          sea+=vec3(.55,.28,.086)*path*shimmer*(1.-.8*reflectedCol.a);
+          sea=mix(sea,vec3(.98,.55,.32),.12*exp(-abs(dir.y)*18.)*(1.-night));
+
         }else sea=mix(sea,mix(deep,land,weather>1.5?.94:.79),alpha*.95);
         sea=mix(sea,c*.87,smoothstep(155.,1250.,dist)*.48);
         gl_FragColor=vec4(sea,1.);
