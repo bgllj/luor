@@ -1,77 +1,127 @@
-import {travel} from './explore.js';
+import {travel,trees,camp,floorAt,canWalk,docks} from './explore.js';
 
-export const LIMIT=4, ROUND=90, COOLDOWN=1.4, DASH=.24;
-export const bounds={left:-11,right:11,back:-12,front:1};
+export const LIMIT=4, ROUND=90, COOLDOWN=.44, SPEED=48;
 export const colors=['#ffca68','#66e4ed','#ff8ea4','#bda0ff'];
-const starts=[[-6,-5],[6,-5],[0,-11],[0,0]];
+const starts=[[-9,-4],[9,-4],[0,-13],[0,6]];
+const pads=[...starts,[-20,-3],[21,-4],[-17,-27],[22,-34],
+  ...docks.flatMap(a=>[[a.x,0],[a.x,a.end-3],[a.x,20]])];
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
+const ground=p=>floorAt(p.x,p.d)+p.lift;
+const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 
 export function player(id,name){
   const [x,d]=starts[id];
-  return {id,name,x,d,yaw:Math.atan2(-x,-5-d),hp:3,score:0,shield:0,cool:0,dash:0,dead:0,hits:0};
+  return {id,name,x,d,yaw:Math.atan2(-x,-4-d),pitch:-.032,score:0,shield:0,cool:0,
+    dead:0,lift:0,rise:0,shots:0,revivals:0};
 }
 
 export function start(players,weather){
-  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name))};
+  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name)),orbs:[]};
 }
 
-// The host accepts directions only. Positions, cooldowns and scores never come from guests.
+// Guests send controls only. The host simulates movement and all light orbs.
 export function controls(data){
-  if(!data||![data.x,data.d,data.yaw].every(Number.isFinite))return null;
+  if(!data||![data.x,data.d,data.yaw,data.pitch].every(Number.isFinite))return null;
   const size=Math.max(1,Math.hypot(data.x,data.d));
-  return {x:data.x/size,d:data.d/size,yaw:data.yaw%(2*Math.PI),dash:data.dash===true};
-}
-
-function move(p,x,d){
-  const next=travel(p.x,p.d,clamp(p.x+x,bounds.left,bounds.right)-p.x,
-    clamp(p.d+d,bounds.back,bounds.front)-p.d,false);
-  p.x=next.x;p.d=next.d;
+  return {x:data.x/size,d:data.d/size,yaw:data.yaw%(2*Math.PI),pitch:clamp(data.pitch,-1.34,1.37),
+    fire:data.fire===true,jump:data.jump===true,run:data.run===true};
 }
 
 function respawn(p,players){
-  const rivals=players.filter(other=>other!==p&&other.hp);
-  const distance=([x,d])=>Math.min(...rivals.map(r=>Math.hypot(r.x-x,r.d-d)));
-  const [x,d]=starts.slice().sort((a,b)=>distance(b)-distance(a))[0];
-  Object.assign(p,{x,d,hp:3,shield:1.5,cool:0,dead:0});
+  const rivals=players.filter(other=>other!==p&&!other.dead);
+  const nearest=point=>rivals.length?Math.min(...rivals.map(r=>distance(point,r))):19;
+  // Stay within reach of the action, but avoid spawning beside another player.
+  const candidates=pads.map(([x,d])=>({x,d}));
+  function cost(q){
+    const range=nearest(q);
+    return Math.abs(range-19)+Math.max(0,10-range)*5+Math.max(0,8-distance(q,p));
+  }
+  const best=candidates.filter(q=>canWalk(q.x,q.d)).sort((a,b)=>cost(a)-cost(b))[0];
+  const target=rivals.sort((a,b)=>distance(a,best)-distance(b,best))[0];
+  Object.assign(p,best,{shield:2,cool:0,dead:0,lift:0,rise:0,revivals:p.revivals+1});
+  if(target){
+    p.yaw=Math.atan2(target.x-p.x,target.d-p.d);
+    p.pitch=Math.atan2(ground(target)-ground(p)-.6,distance(p,target));
+  }
+  // A late input can replace yaw before the next snapshot is sent.
+  p.spawnYaw=p.yaw;p.spawnPitch=p.pitch;
 }
 
-function advance(players,inputs,dt){
+// Bin trunks by position so each orb only checks nearby scenery.
+const trunks=new Map();
+const cell=(x,d)=>Math.floor(x/4)*1000+Math.floor(d/4);
+for(const t of trees){
+  const radius=t.h*.026+.12;
+  for(const dx of [-radius,radius])for(const dd of [-radius,radius]){
+    const key=cell(t.x+dx,t.d+dd);
+    if(!trunks.has(key))trunks.set(key,new Set());
+    trunks.get(key).add(t);
+  }
+}
+function blocked({x,d,y}){
+  const base=floorAt(x,d);
+  if(y<=Math.max(.07,base+.06))return true;
+  if(Math.abs(d-camp.d-.13)<1.6&&y<5.25-1.3*Math.abs(x-camp.x-2.95)&&Math.abs(x-camp.x-2.95)<1.6)return true;
+  const nearby=trunks.get(cell(x,d));
+  if(nearby)for(const t of nearby){
+    if(y<base+t.h*.7&&Math.hypot(x-t.x,d-t.d)<t.h*.026+.12)return true;
+  }
+  return false;
+}
+
+function launch(state,p){
+  p.shield=0;p.cool=COOLDOWN;p.shots++;
+  const forward=SPEED*Math.cos(p.pitch);
+  state.orbs.push({id:p.shots*LIMIT+p.id,owner:p.id,x:p.x,y:ground(p)+1.63,d:p.d,
+    vx:forward*Math.sin(p.yaw),vy:SPEED*Math.sin(p.pitch),vd:forward*Math.cos(p.yaw),life:2.5});
+}
+
+function move(p,input,dt){
+  p.shield=Math.max(0,p.shield-dt);p.cool=Math.max(0,p.cool-dt);
+  if(input){
+    p.yaw=input.yaw;p.pitch=input.pitch;
+    const step=(input.run?8.8:5.4)*dt;
+    const next=travel(p.x,p.d,input.x*step,input.d*step,false);
+    p.x=next.x;p.d=next.d;
+    if(input.jump&&!p.lift)p.rise=7.8;
+  }
+  p.rise-=17*dt;
+  p.lift=Math.max(0,p.lift+p.rise*dt);
+  if(!p.lift)p.rise=0;
+}
+
+function advance(state,inputs,dt){
+  const {players}=state;
   for(const p of players){
-    const input=inputs.get(p.id);
-    if(!p.hp){
+    if(p.dead){
       p.dead-=dt;
       if(p.dead<=0)respawn(p,players);
       continue;
     }
-    p.shield=Math.max(0,p.shield-dt);
-    p.cool=Math.max(0,p.cool-dt);
-    if(input){
-      p.yaw=input.yaw;
-      if(input.dash&&!p.cool){
-        p.dash=DASH;p.cool=COOLDOWN;p.angle=p.yaw;p.shield=0;
+    const cmd=inputs.get(p.id);
+    move(p,cmd,dt);
+    if(cmd?.fire&&!p.cool)launch(state,p);
+  }
+  const targets=players.filter(p=>!p.dead&&!p.shield).map(p=>({p,base:ground(p)}));
+  // Resolve tags together so two players can score in the same instant.
+  const tagged=new Map();
+  state.orbs=state.orbs.filter(orb=>{
+    const owner=players.find(p=>p.id===orb.owner);
+    if(!owner||(orb.life-=dt)<=0)return false;
+    orb.x+=orb.vx*dt;orb.y+=orb.vy*dt;orb.d+=orb.vd*dt;
+    if(blocked(orb))return false;
+    for(const {p,base} of targets){
+      if(p===owner||Math.abs(p.x-orb.x)>.58||Math.abs(p.d-orb.d)>.58)continue;
+      const vertical=orb.y-clamp(orb.y,base+.43,base+1.48);
+      if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<.58){
+        if(!tagged.has(p))tagged.set(p,owner);
+        return false;
       }
     }
-    if(p.dash>0){
-      const length=18*Math.min(dt,p.dash);
-      move(p,Math.sin(p.angle)*length,Math.cos(p.angle)*length);
-    }else if(input)move(p,input.x*4.6*dt,input.d*4.6*dt);
-  }
-  // Resolve simultaneous contacts together so the host has no priority in a clash.
-  const contacts=new Map();
-  for(const p of players){
-    if(!p.dash)continue;
-    p.dash=Math.max(0,p.dash-dt);
-    for(const target of players){
-      if(target===p||!target.hp||target.shield)continue;
-      const r=Math.hypot(target.x-p.x,target.d-p.d);
-      if(r<1.4&&r<(contacts.get(target)?.r??Infinity))contacts.set(target,{p,r});
-    }
-  }
-  for(const [target,{p}] of contacts){
-    p.hits++;
-    target.hp--;target.shield=.85;target.dash=0;
-    move(target,Math.sin(p.angle)*1.8,Math.cos(p.angle)*1.8);
-    if(!target.hp){target.dead=2;p.score++;}
+    return true;
+  });
+  for(const [target,owner] of tagged){
+    target.dead=2;target.lift=target.rise=0;owner.score++;
   }
 }
 
@@ -80,18 +130,30 @@ export function tick(state,inputs,elapsed){
   const before=state.time;
   state.time=Math.max(0,before-elapsed);
   if(state.players.length<2){state.status='cancelled';return;}
-  // Subdivide motion for collision detection. Never replay seconds of stale controls.
+  // Keep the travelled distance small enough for thin trees and moving players.
   let dt=Math.min(.15,Math.min(before,ROUND)-state.time);
   while(dt>0){
-    const step=Math.min(1/60,dt);
-    advance(state.players,inputs,step);dt-=step;
+    const step=Math.min(.2/SPEED,dt);
+    advance(state,inputs,step);dt-=step;
   }
   if(!state.time)state.status='finished';
 }
 
-export function practiceInput(bot,target){
-  const dx=target.x-bot.x,dd=target.d-bot.d,r=Math.hypot(dx,dd);
-  const yaw=Math.atan2(dx,dd);
-  const speed=target.hp&&r>1.6?.6:0;
-  return {x:Math.sin(yaw)*speed,d:Math.cos(yaw)*speed,yaw,dash:!!target.hp&&r<3.6};
+export function practiceInput(bot,target,time){
+  const dx=target.x-bot.x,dd=target.d-bot.d,r=distance(bot,target);
+  const yaw=Math.atan2(dx,dd),pitch=Math.atan2(ground(target)-ground(bot)-.55,r);
+  const t=ROUND-time;
+  // Approach boardwalks from the shore instead of running against the waterline.
+  const pier=p=>docks.find(a=>p.d>=a.start&&Math.abs(p.x-a.x)<=3.1);
+  const from=pier(bot),to=pier(target);
+  let waypoint;
+  if(from!==to){
+    if(from)waypoint={x:from.x,d:-3};
+    else if(to)waypoint=Math.abs(bot.x-to.x)>1?{x:to.x,d:-3}:target;
+  }
+  const heading=waypoint?Math.atan2(waypoint.x-bot.x,waypoint.d-bot.d):yaw;
+  const sway=.11*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
+  const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;
+  return {x:Math.sin(heading)*speed+Math.cos(heading)*side,d:Math.cos(heading)*speed-Math.sin(heading)*side,
+    yaw:yaw+sway,pitch,fire:!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
 }

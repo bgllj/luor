@@ -1,19 +1,30 @@
 import {ROUND,COOLDOWN,colors} from './arena.js';
 import {arenaView} from './arena-view.js';
 import {createSession,nickname} from './room.js';
+import {firstPerson} from './viewmodel.js';
 import sound from './audio.js';
 
 const $=id=>document.getElementById(id);
 const valid=/^[A-HJ-NP-Z2-9]{6}$/;
-export function battle({scene,show,hide,enter,restore,readInput,weather,readPref,savePref}){
-  let session,state,me,view,queued=false,last,rosterKey='',feedback=0;
+export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,changeWeather,readPref,savePref}){
+  let jump=false,shot=false,held=false;
+  let session,state,me,view,model,last,rosterKey='',feedback=0;
   $('nickname').value=readPref('nickname','');
+  function chooseSky(index){
+    $('arenaSky').value=String(index);
+    if(view)changeWeather(index);
+  }
+  $('arenaSky').onchange=()=>{
+    savePref('arenaSky',$('arenaSky').value);
+    chooseSky(Number($('arenaSky').value));
+  };
   function open(){
+    if(!session)chooseSky(Number(readPref('arenaSky',String(weather()))));
     show();
     $('setup').hidden=!!session;
     $('lobby').hidden=!state;
     $('roomClose').hidden=!!state&&!view;
-    $('roomTitle').textContent=view?'对战中':'潮汐冲刺';
+    $('roomTitle').textContent=view?'对战中':'逐光对决';
     $('roomStatus').textContent='';
     if(view)lobby();
   }
@@ -29,7 +40,7 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
   }
   function finish(){
     if(!view)return;
-    view.dispose();view=null;
+    view.dispose();view=null;model.dispose();model=null;
     document.body.classList.remove('playing');
     $('battle').hidden=true;
     restore();
@@ -56,7 +67,7 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
     }));
     $('lobbyHelp').textContent=playing?'对战仍在进行，打开房间不会暂停计时。':
       players.length<2?'把邀请链接发给朋友，至少 2 人即可开始。':
-      (session.host?'':'等待房主开始。')+'面朝对手按空格或点「冲刺」。雷达上的箭头是你，其他圆点是对手。';
+      (session.host?'':'等待房主开始。')+'对准对手，按住鼠标左键或「射击」连发。雷达上方是你面朝的方向。';
   }
   function update(next,id){
     state=next;me=id;
@@ -66,28 +77,30 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
     }
     const p=state.players.find(p=>p.id===id);
     if(!view){
-      view=arenaView(scene,$('radar'));last={...p};queued=false;rosterKey='';feedback=0;
+      view=arenaView(scene,$('radar'),lightMap);last={...p};resetInput();rosterKey='';feedback=0;
       document.body.classList.add('playing');$('battle').hidden=false;
       $('guard').textContent='';$('impact').className='';
-      enter(p,state.weather);hide();
+      model=firstPerson(lightMap);
+      enter(p,Number($('arenaSky').value));hide();
     }
-    if(p.hp<last.hp||p.hits>last.hits||p.dash>last.dash){
-      const hurt=p.hp<last.hp;
-      $('impact').className=hurt?'hurt':'rush';
-      if(hurt||p.hits>last.hits){
-        $('guard').textContent=hurt?'受到碰撞':p.score>last.score?'击倒 +1':'命中';
-        feedback=performance.now()+550;
-        if(hurt)sound.land();else sound.chime(p.hits);
-      }else sound.paddle();
-    }else $('impact').className='';
+    const hurt=p.dead>last.dead,scored=p.score>last.score;
+    $('impact').className=hurt?'hurt':scored?'hit':'';
+    if(p.shots>last.shots)sound.pulse();
+    if(hurt||scored){
+      $('guard').textContent=scored?'命中 +1':'被命中';
+      feedback=performance.now()+650;
+      if(scored)sound.chime(p.score);else sound.land();
+    }
+    if(performance.now()>feedback)$('guard').textContent=p.shield?'保护中':'';
+    $('reticle').classList.toggle('hit',performance.now()<feedback&&!p.dead);
+    $('reticle').hidden=!!p.dead;
     last={...p};
     const seconds=Math.min(ROUND,Math.ceil(state.time));
     $('timer').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-    $('hearts').textContent='♥'.repeat(p.hp)+'♡'.repeat(3-p.hp);
-    if(performance.now()>feedback)$('guard').textContent=p.shield&&p.hp?'保护中':'';
-    $('callout').textContent=state.time>ROUND?Math.ceil(state.time-ROUND):!p.hp?'复活 · '+Math.ceil(p.dead):'';
-    $('dash').style.setProperty('--ready',(1-p.cool/COOLDOWN)*360+'deg');
-    $('dash').querySelector('span').textContent=p.cool?p.cool.toFixed(1)+'s':'冲刺';
+    $('points').textContent=p.score;
+    $('callout').textContent=state.time>ROUND?Math.ceil(state.time-ROUND):p.dead?'复活 · '+Math.ceil(p.dead):'';
+    $('fire').style.setProperty('--ready',(1-p.cool/COOLDOWN)*360+'deg');
+    $('reticle').style.setProperty('--spread',(p.cool/COOLDOWN*7)+'px');
     const key=state.players.map(r=>r.id+'-'+r.score).join(',');
     if(key!==rosterKey){
       rosterKey=key;
@@ -107,8 +120,8 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
     $('roomStatus').textContent='正在连接…';
     session=createSession({name,code,practice,weather:weather(),onError:leave,
       input(){
-        const cmd={...readInput(),dash:queued};
-        queued=false;return cmd;
+        const cmd={...readInput(),fire:shot||held,jump};
+        shot=jump=false;return cmd;
       },
       onState(next,id){
         if(!state)$('roomStatus').textContent='';
@@ -116,8 +129,13 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
       }
     });
   }
-  function dash(){
-    if(view&&last.hp&&!last.cool&&state.time<=ROUND)queued=true;
+  function resetInput(){held=shot=jump=false;}
+  function fire(down){
+    held=down;
+    if(down&&view&&!last.dead&&state.time<=ROUND)shot=true;
+  }
+  function leap(){
+    if(view&&!last.dead&&state.time<=ROUND)jump=true;
   }
   $('hostRoom').onclick=()=>connect('');
   $('joinRoom').onclick=()=>{
@@ -130,7 +148,7 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
   $('arenaButton').onclick=$('pauseBattle').onclick=open;
   $('roomClose').onclick=close;
   $('leaveRoom').onclick=()=>leave();
-  $('dash').onclick=dash;
+  $('jump').onclick=leap;
   $('copyLink').onclick=async()=>{
     const code=session.room;
     const url=new URL(location.href);
@@ -143,7 +161,11 @@ export function battle({scene,show,hide,enter,restore,readInput,weather,readPref
   window.addEventListener('pagehide',()=>{if(session)leave();});
   const invite=new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
   if(valid.test(invite)){$('roomCode').value=invite;open();}
-  return {open,close,dash,get active(){return !!view;},draw(dt,yaw){
+  return {open,close,fire,leap,resetInput,
+    render(renderer,aspect,dt,yaw,pitch){
+      model.render(renderer,aspect,last,dt,yaw,pitch,weather());
+    },
+    get active(){return !!view;},draw(dt,yaw){
     view.draw(state,me,yaw,dt);
     return last;
   }};

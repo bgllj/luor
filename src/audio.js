@@ -86,6 +86,7 @@ const sound = (() => {
       if(season===2)noise(2950,.054,.12);
       noise(wood?490:940,.1,.17); if(wood)note(45,.025,.14);
     },
+    pulse(){note(83,.043,.11);note(71,.026,.15,.026);},
     chime(i) { const n=[72,74,76,79,81,84,88][i%7];note(n,.1,2);note(n+7,.052,1.7,.09); },
     click() { noise(3200,.28,.085);setTimeout(()=>noise(1750,.31,.12),90); },
     land() {noise(620,.18,.23);},

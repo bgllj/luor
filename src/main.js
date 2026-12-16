@@ -34,7 +34,14 @@ async function main(){
   function savePref(key,value){
     try{localStorage.setItem('coast.'+key,value);}catch{}
   }
-  let duel,solo;
+  let duel,solo,revivals=0,lift=0;
+  function collectStars(){return $('collect').value==='on';}
+  function showCollect(){
+    $('count').hidden=$('progress').hidden=!collectStars();
+  }
+  $('collect').value=readPref('collect','off');
+  $('collect').onchange=()=>{savePref('collect',$('collect').value);showCollect();};
+  showCollect();
   let weather=2,sailing=false,route=[],blocked=0;
   function selectWeather(index,persist=true){
     weather=index;
@@ -49,7 +56,7 @@ async function main(){
     document.body.dataset.weather=id;
     $('sceneName').textContent=name;
     $('guideTitle').textContent=name;
-    $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。集齐主栈桥上的七颗星芒，夜空会有惊喜。';
+    $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
     if(persist)savePref('scene',id);
     sound.weather(index);updateMirror=true;goal();reveal();
@@ -146,7 +153,7 @@ async function main(){
   }
   function setMode(m){
     mode=m;
-    if(mode!=='game')fps.release();
+    if(mode!=='game'){fps.release();releaseFire();duel?.resetInput();}
     $('ui').hidden=mode!=='game';
     $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map'&&mode!=='room';
     $('room').hidden=mode!=='room';
@@ -250,7 +257,7 @@ async function main(){
   document.querySelectorAll('article:not(#room) .exit').forEach(x=>x.onclick=closePanel);
   // A tap following a camera swipe may end without a synthesized mouse click.
   // Complete short taps on release, leaving vertical swipes to the scrollable panel.
-  document.querySelectorAll('button').forEach(button=>{
+  document.querySelectorAll('button:not(#fire)').forEach(button=>{
     let tap;
     button.addEventListener('touchstart',e=>{
       tap=e.changedTouches[0];
@@ -290,7 +297,7 @@ async function main(){
     keys.add(e.code);
     if(movement.includes(e.code)&&auto)setAuto(false);
     if(duel.active){
-      if(e.code==='Space')duel.dash();
+      if(e.code==='Space')duel.leap();
       if(e.code==='KeyM')toggleSound();
       if(e.code==='KeyR')centerView();
       return;
@@ -328,7 +335,7 @@ async function main(){
     change(locked){
       document.body.classList.toggle('fps',locked);
       releaseLook();releaseStick();reveal();
-      if(!locked){keys.clear();vx=vz=0;}
+      if(!locked){keys.clear();duel?.resetInput();vx=vz=0;}
     },
     denied(){msg('鼠标未锁定，可按住拖动或稍后再点画面');}
   });
@@ -340,7 +347,18 @@ async function main(){
     end(){drag=false;}
   });
   canvas.addEventListener('pointerdown',e=>{
-    if(e.pointerType==='mouse'&&e.button===0&&mode==='game')fps.request();
+    if(e.pointerType==='mouse'&&e.button===0&&mode==='game'){
+      if(duel.active)duel.fire(true);
+      fps.request();
+    }
+  });
+  const releaseFire=bindGesture($('fire'),{
+    begin(){duel.fire(true);},
+    move(x,y,dx,dy,touch){turn(dx,dy,touch);},
+    end(){duel.fire(false);}
+  });
+  for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
+    if(e.pointerType==='mouse'&&e.button===0)duel?.fire(false);
   });
   canvas.onwheel=e=>{if(mode==='camera')setZoom(zoom-Math.sign(e.deltaY)*.25);};
   const pad=$('touchpad');
@@ -354,14 +372,14 @@ async function main(){
     move:joystick,
     end(){jx=jy=0;$('nub').style.transform='';}
   });
-  window.addEventListener('blur',()=>keys.clear());
-  document.addEventListener('visibilitychange',()=>{sound.visibility();prev=performance.now();});
+  window.addEventListener('blur',()=>{keys.clear();duel?.resetInput();});
+  document.addEventListener('visibilitychange',()=>{keys.clear();duel?.resetInput();sound.visibility();prev=performance.now();});
   function down(a,b){return +(keys.has(a)||keys.has(b));}
   function direction(){
     let forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')-jy;
     let across=down('KeyD','ArrowRight')-down('KeyA','ArrowLeft')+jx;
     let dx=Math.cos(yaw)*across+Math.sin(yaw)*forward,dz=Math.cos(yaw)*forward-Math.sin(yaw)*across;
-    return {x:dx,d:dz,yaw};
+    return {x:dx,d:dz,yaw,pitch,run:!!down('ShiftLeft','ShiftRight')||Math.hypot(jx,jy)>.88};
   }
   function step(dt){
     let {x:dx,d:dz}=direction();
@@ -376,7 +394,7 @@ async function main(){
       if(Math.hypot(dest.x-px,dest.d-d)<.012)route.shift();
     }else{
       if(auto){
-        const nextStar=world.stars.find(s=>!s.got&&s.d>d-1);
+        const nextStar=collectStars()&&world.stars.find(s=>!s.got&&s.d>d-1);
         dx=clamp(((nextStar?.x??0)-px)*1.23,-.59,.59);dz=1;speed=1.87;
       }
       const q=speed/Math.max(1,Math.hypot(dx,dz));
@@ -397,7 +415,7 @@ async function main(){
       else sound.step(onWood(px,d));
     }
     walk+=length; bob=lerp(bob,moving&&!sailing?1:0,1-Math.exp(-dt*7));
-    for(const s of world.stars){
+    if(collectStars())for(const s of world.stars){
       if(!s.got&&Math.hypot(s.d-d,s.x-px)<1.15){
         s.got=true;sound.chime(count);count++;$('total').textContent=count+' / 7';
         if(count===7)msg('星芒集齐了，夜里会有流星',3.3);
@@ -421,6 +439,12 @@ async function main(){
     const isWalk=phase==='walk';
     if(duel.active){
       const local=duel.draw(dt,yaw);
+      lift=lerp(lift,local.lift,1-Math.exp(-dt*35));
+      if(revivals!==local.revivals){
+        revivals=local.revivals;
+        yaw=lookX=local.spawnYaw;pitch=lookY=local.spawnPitch;framing=false;
+        px=local.x;d=local.d;lift=0;cam.position.y=floorAt(px,d)+1.63;
+      }
       const ease=Math.hypot(px-local.x,d-local.d)>3?1:1-Math.exp(-dt*34);
       px=lerp(px,local.x,ease);d=lerp(d,local.d,ease);
       moving=true;
@@ -433,13 +457,13 @@ async function main(){
         watchProgress=clamp(watchProgress+dt/42,0,1);
         dusk=lerp(watchStart,1,watchProgress);
         if(watchProgress>=1){
-          phase='end';reveal();goal();msg(count===7?'七颗星芒，化作了流星。':'晚安，'+seasons[weather][1]+'。',5);sound.finish();
+          phase='end';reveal();goal();msg(collectStars()&&count===7?'七颗星芒，化作了流星。':'晚安，'+seasons[weather][1]+'。',5);sound.finish();
         }
       }
     }
     shooting.forEach((s,i)=>{
       const q=phase==='end'?((t-endTime-i*1.15)%21):0;
-      s.visible=q>0&&q<1.48&&count===7;
+      s.visible=q>0&&q<1.48&&collectStars()&&count===7;
       if(s.visible){
         s.position.set(px+5+((i*47)%53)-q*18,12+((i*7)%24)-q*8,d*-1-74);
         s.material.opacity=Math.sin(q*pi/1.48);
@@ -457,13 +481,13 @@ async function main(){
       world.boat.position.set(px,.058*Math.sin(t*1.51)+.026*Math.sin(t*2.33),-d);
       world.boat.rotation.set(.026*Math.cos(t*1.51),-yaw,.022*Math.sin(t*1.82),'YXZ');
     }
-    const height=sailing?1.46+world.boat.position.y:floorAt(px,d)+1.63-(isWalk?0:.59);
+    const height=sailing?1.46+world.boat.position.y:floorAt(px,d)+lift+1.63-(isWalk?0:.59);
     cam.position.y=lerp(cam.position.y,height+.039*Math.sin(walk*6.38)*bob,1-Math.exp(-dt*(isWalk?19:3.2)));
     cam.position.x=px+.023*Math.sin(walk*3.19)*bob;cam.position.z=-d;
 
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
-    world.update(t,dusk,mode==='game'&&phase==='walk'&&!duel.active);
+    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
     water(cam,t,dusk,updateMirror);updateMirror=false;
   }
@@ -475,6 +499,7 @@ async function main(){
     const dt=Math.min(.12,Math.max(.001,(now-prev)*.001));prev=now;
     if(first||mode==='game'||mode==='camera'){
       update(dt);renderer.render(scene,cam);
+      if(duel.active)duel.render(renderer,cam.aspect,dt,yaw,pitch);
       if(first){first=false;requestAnimationFrame(()=>{$('loading').style.opacity=0;$('loading').style.pointerEvents='none';setTimeout(()=>$('loading').hidden=true,430);});}
     }
     requestAnimationFrame(frame);
@@ -482,19 +507,20 @@ async function main(){
   const pref=readPref('scene','rain');
   selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):2);
   duel=battle({
-    scene,readPref,savePref,weather:()=>weather,
+    scene,lightMap:world.lightMap,readPref,savePref,weather:()=>weather,
+    changeWeather:index=>selectWeather(index,false),
     show:()=>setMode('room'),hide:()=>setMode('game'),
-    readInput:()=>mode==='game'?direction():{x:0,d:0,yaw},
+    readInput:()=>mode==='game'?direction():{x:0,d:0,yaw,pitch},
     enter(p,sky){
       solo={px,d,yaw,pitch,phase,sailing,dusk,weather,bob,framing,lookX,lookY};
-      px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=-.07;
+      px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=p.pitch;revivals=p.revivals;lift=0;
       sailing=framing=false;phase='walk';vx=vz=bob=dusk=0;
       setAuto(false);selectWeather(sky,false);msg('');
       cam.position.y=floorAt(px,d)+1.63;
     },
     restore(){
       ({px,d,yaw,pitch,phase,sailing,dusk,bob,framing,lookX,lookY}=solo);
-      selectWeather(solo.weather,false);moving=false;
+      selectWeather(solo.weather,false);moving=false;lift=0;
       cam.position.y=sailing?1.46:floorAt(px,d)+(phase==='walk'?1.63:1.04);
     }
   });

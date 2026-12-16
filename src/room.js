@@ -1,7 +1,7 @@
 import {Peer} from 'peerjs';
 import {LIMIT,player,start,controls,tick,practiceInput} from './arena.js';
 
-const prefix='luor-dash-v1-';
+const prefix='luor-light-v2-';
 function randomId(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 }
@@ -56,7 +56,8 @@ export function createSession({name,code,weather,practice,input,onState,onError}
       if(connections.get(id)!==conn||state.status!=='playing')return;
       const cmd=controls(data);
       if(!cmd)return;
-      cmd.dash ||= !!inputs.get(id)?.dash;
+      cmd.fire ||= !!inputs.get(id)?.fire;
+      cmd.jump ||= !!inputs.get(id)?.jump;
       inputs.set(id,{...cmd,at:performance.now()});
     });
     function remove(){
@@ -93,10 +94,10 @@ export function createSession({name,code,weather,practice,input,onState,onError}
     }
     if(state.status==='playing'){
       inputs.set(0,controls(input()));
-      if(practice)inputs.set(1,practiceInput(state.players[1],state.players[0]));
+      if(practice)inputs.set(1,practiceInput(state.players[1],state.players[0],state.time));
       for(const [id,cmd] of inputs)if(now-cmd.at>400)inputs.delete(id);
       tick(state,inputs,(now-last)/1000);
-      for(const cmd of inputs.values())cmd.dash=false;
+      for(const cmd of inputs.values())if(cmd)cmd.fire=cmd.jump=false;
       last=now;publish();
     }else if(now-last>2000){last=now;publish();}
   },50);
