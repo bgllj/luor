@@ -15,11 +15,11 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     if(view)changeWeather(index);
   }
   $('arenaSky').onchange=()=>{
-    savePref('arenaSky',$('arenaSky').value);
+    savePref('arenaSky.v2',$('arenaSky').value);
     chooseSky(Number($('arenaSky').value));
   };
   function open(){
-    if(!session)chooseSky(Number(readPref('arenaSky',String(weather()))));
+    if(!session)chooseSky(Number(readPref('arenaSky.v2',String(weather()))));
     show();
     $('setup').hidden=!!session;
     $('lobby').hidden=!state;

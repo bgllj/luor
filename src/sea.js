@@ -156,7 +156,7 @@ export function ocean(scene, cloudMap, renderer,climate) {
         wave(vec2(-.57,3.8),2.48,.014);
         wave(vec2(-1.74,1.33),1.77,.018);
         wave(vec2(-.47,-.5),1.07,.078);
-        float amp=weather>1.5?.22:(weather>.5?.63:1.);
+        float amp=weather>1.5?.22:(weather>.5?.63:.16);
         world.y*=amp;slope*=amp;
         gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
       }
@@ -188,6 +188,7 @@ export function ocean(scene, cloudMap, renderer,climate) {
         vec2 w3=ripples(p*vec2(.23,.29)+time*vec2(-.027,.035));
         vec2 w4=ripples(p*vec2(.49,.63)+time*vec2(.06,-.045));
         vec2 gradient=slope*.64/(1.+dist*.009)+w1*.24+w2*.19+w3*.124+w4*.063;
+        if(weather<.5)gradient*=.14+.09*(1.-smoothstep(3.,28.,dist));
         if(weather>1.5){
           gradient*=.23;
           if(dist<22.)gradient+=(ring(p*1.4)+ring(p*1.74+.15))*.076*(1.-smoothstep(8.,22.,dist));
@@ -200,6 +201,7 @@ export function ocean(scene, cloudMap, renderer,climate) {
         vec2 delta=vec2(dot(gradient,normalize(vec2(-dir.z,dir.x)+.00001)),dot(gradient,dir.xz));
         vec2 uv=clip.xy/clip.w*.5+.5;
         vec2 off=vec2(delta.x*.25,delta.y)*(.19+1.43/(dist+2.));
+        if(weather<.5)off*=vec2(.62,.52);
         vec4 reflectedCol=texture2D(reflected,clamp(uv+off,.001,.999));
         vec3 reflectedRay=normalize(vec3(r.x,max(.016,abs(r.y)),r.z));
         vec3 c=sky(reflectedRay,0.,2.8)*vec3(.96,.95,1.);
@@ -219,7 +221,11 @@ export function ocean(scene, cloudMap, renderer,climate) {
         }
         float alpha=reflectedCol.a*(.74+.26*(1.-facing));
         vec3 land=pow(max(vec3(0.),reflectedCol.rgb),vec3(.4545));
-        sea=mix(sea,mix(deep,land,weather>1.5?.94:.79),alpha*.95);
+        if(weather<.5){
+          float mirrorWeight=.41+.57*pow(1.-facing,1.65);
+          vec3 glass=mix(deep,land*vec3(1.,.96,.93),mirrorWeight);
+          sea=mix(sea,glass,reflectedCol.a);
+        }else sea=mix(sea,mix(deep,land,weather>1.5?.94:.79),alpha*.95);
         sea=mix(sea,c*.87,smoothstep(155.,1250.,dist)*.48);
         gl_FragColor=vec4(sea,1.);
       }
@@ -229,7 +235,13 @@ export function ocean(scene, cloudMap, renderer,climate) {
   water.renderOrder=3;
   scene.add(water);
   let last=-1, lastDusk=-1;
-  return (camera, t, dusk, refresh)=>{
+  return (camera, t, dusk, refresh,quality='high')=>{
+    // Preserve the viewport aspect and limit the reflection cost on smaller devices.
+    const {width,height}=renderer.domElement;
+    const cap={smooth:640,high:1280,ultra:2048}[quality];
+    const scale=Math.min(1,cap/Math.max(width,height));
+    const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+    if(mirror.width!==w||mirror.height!==h){mirror.setSize(w,h);refresh=true;}
     const el=.112-dusk*.186;
     shared.time.value=t; shared.dusk.value=dusk;
     shared.sun.value.set(Math.sin(SUN_AZ)*Math.cos(el),Math.sin(el),-Math.cos(SUN_AZ)*Math.cos(el));

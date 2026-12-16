@@ -24,7 +24,7 @@ async function main(){
   const env=climate(),water=ocean(scene,sky,renderer,env),world=createWorld(scene,wood,norm,stone,renderer,env);
   const air=precipitation(scene,env,renderer);
   const seasons=[
-    ['sun','暮色海岸','坐下看日落','再看一次日落','看太阳沉入海面'],
+    ['sun','夕照小镇','坐下看日落','再看一次日落','看夕阳映在小镇的水面上'],
     ['snow','雪落海湾','坐下看雪','再看一次飘雪','看雪落在灯塔和海湾上'],
     ['rain','烟雨江南','坐下听雨','再听一场雨','听雨落在江南的屋檐和水面上']
   ];
@@ -42,7 +42,7 @@ async function main(){
   $('collect').value=readPref('collect','off');
   $('collect').onchange=()=>{savePref('collect',$('collect').value);showCollect();};
   showCollect();
-  let weather=2,sailing=false,route=[],blocked=0;
+  let weather=0,sailing=false,route=[],blocked=0;
   function selectWeather(index,persist=true){
     weather=index;
     env.weather.value=index;
@@ -58,7 +58,7 @@ async function main(){
     $('guideTitle').textContent=name;
     $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
-    if(persist)savePref('scene',id);
+    if(persist)savePref('scene.v2',id);
     sound.weather(index);updateMirror=true;goal();reveal();
   }
   const keys=new Set();
@@ -202,7 +202,7 @@ async function main(){
     const width=cam.aspect>=1?3840:Math.round(3840*cam.aspect);
     const height=cam.aspect>=1?Math.round(width/cam.aspect):3840;
     renderer.setSize(width,height,false);
-    world.update(t,dusk,false);water(cam,t,dusk,true);
+    world.update(t,dusk,false);water(cam,t,dusk,true,'ultra');
     renderer.render(scene,cam);
     const result=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     resize();renderer.render(scene,cam);
@@ -489,7 +489,7 @@ async function main(){
     air(t,dusk);
     world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
-    water(cam,t,dusk,updateMirror);updateMirror=false;
+    water(cam,t,dusk,updateMirror,quality);updateMirror=false;
   }
   const pi=Math.PI;
   let endTime=0,prev=performance.now();
@@ -504,8 +504,8 @@ async function main(){
     }
     requestAnimationFrame(frame);
   }
-  const pref=readPref('scene','rain');
-  selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):2);
+  const pref=readPref('scene.v2','sun');
+  selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):0);
   duel=battle({
     scene,lightMap:world.lightMap,readPref,savePref,weather:()=>weather,
     changeWeather:index=>selectWeather(index,false),

@@ -56,8 +56,9 @@ export const coves=[
   ...docks.map((a,i)=>({...a,id:['view','west','east'][i],d:a.end-.66,yaw:i===1?.37:i===2?-.28:.16})),
   {id:'bay',name:'湖心泛舟',x:2,d:76,yaw:.24,boat:true}
 ];
+export const hasTown=weather=>weather===0||weather===2;
 export function destinations(weather){
-  return [...coves,weather===2?{id:'far',name:'石桥水道',x:55.16,d:85.44,yaw:-.21,boat:true}
+  return [...coves,hasTown(weather)?{id:'far',name:'石桥水道',x:55.16,d:85.44,yaw:-.21,boat:true}
     :{id:'far',name:'灯塔湾',x:-20,d:95,yaw:-.61,boat:true}];
 }
 
@@ -109,8 +110,8 @@ export function canSail(x,d,weather){
     if(d<a.end+3.5&&abs(x-a.x)<(d>a.end-7?6.1:4.1))return false;
   }
   if(d<31&&shoals.some(a=>hypot(x-a.x,d-a.d)<a.r*1.55+2.22))return false;
-  if(weather===2){
-    for(const [u,v,t,w] of [[-31,62,.6,24.1],[-30,122,.34,24.1],[93,95,-.7,28.6]]){
+  if(hasTown(weather)){
+    for(const [u,v,t,w] of [[-31,62,.6,24.1],[-30,122,.34,24.1],[93,95,-.7,28.6],[40,62,-.6,19.6]]){
       const [a,b]=local(x,d,u,v,t);
       if(abs(a)<w&&b>-11.6&&b<6)return false;
     }
@@ -122,7 +123,6 @@ export function canSail(x,d,weather){
       if(hypot(x-a,d-b)<r)return false;
   }else{
     if(hypot((x+51)/47,(d-131)/23)<1)return false;
-    if(weather===0&&(hypot(x-61,d-86)<8||hypot(x+12,d-167)<6.1))return false;
   }
   return true;
 }

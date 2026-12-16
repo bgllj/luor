@@ -5,6 +5,7 @@ import {floorAt,docks,coast,limits} from './explore.js';
 // A little hooded traveller with a glowing scarf and a bell-shaped cape.
 function traveller(id){
   const group=new T.Group(),color=colors[id];
+  group.scale.set(.76,1,.82);
   const fabric=new T.MeshStandardMaterial({color,roughness:.86,emissive:color,emissiveIntensity:.2});
   const light=new T.MeshBasicMaterial({color});
   const dark=new T.MeshStandardMaterial({color:0x192239});
@@ -48,7 +49,7 @@ function traveller(id){
   const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   const label=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}));
-  label.position.y=2.18;label.scale.set(2.55,.72,1);group.add(label);
+  label.position.y=2.18;label.scale.set(2.55/.76,.72,1);group.add(label);
   let last='',stride=0;
   function update(p,dt){
     if(last!==p.name){
@@ -77,6 +78,7 @@ function traveller(id){
     fabric.emissiveIntensity=p.shield?.85:.16;
     ring.scale.setScalar(p.shield?1.42:1);
   }
+  group.traverse(o=>{if(o.isMesh)o.layers.enable(1);});
   group.visible=false;
   return {group,update};
 }

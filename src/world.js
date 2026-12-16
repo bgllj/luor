@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {weatherMaterial} from './weather';
 import {waterTown} from './village';
-import {HEIGHT, docks, shoals, coast as shoreline} from './explore';
+import {hasTown,HEIGHT, docks, shoals, coast as shoreline} from './explore';
 import {buildShore} from './shore';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -216,7 +216,7 @@ function stone(b,mat,x,y,z,w,h,d,tint=1,complex=1){
 function glow(parent,map,color,x,y,z,size,opacity=.8){
   const s=new T.Sprite(new T.SpriteMaterial({map,color,blending:T.AdditiveBlending,depthWrite:false,transparent:true,opacity,fog:false}));
   s.scale.setScalar(size);s.position.set(x,y,z);s.renderOrder=8;
-  parent.add(s);return s;
+  s.layers.enable(1);parent.add(s);return s;
 }
 function island(scene, lightMap, stoneMat) {
   const group=new T.Group();scene.add(group);group.position.set(-44,0,-131);
@@ -368,7 +368,7 @@ function pier(scene,wood,normal,lightMap,env,site){
     }
   }
   for(let i=lateral?4:0;i<=14;i++)box(beams,0,-.29,-2.92-i*3.09,3.1,.22,.17);
-  b.flush(true,false);
+  b.flush(true,true);
   return (t,dusk)=>{
     halos.forEach((h,i)=>{h.material.opacity=1.05+.49*dusk+.025*sin(t*3+i);});
     flame.color.setRGB(1,.79-dusk*.19,.39-dusk*.22);
@@ -481,7 +481,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
   shadow.mapSize.set(2048,2048);shadow.bias=-.00024;shadow.normalBias=.013;shadow.radius=2;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
-  const dayFog=new T.Color(0xff9158),darkFog=new T.Color(0x353147);
+  const dayFog=new T.Color(0xffac79),darkFog=new T.Color(0x353147);
   scene.fog=new T.FogExp2(dayFog,.00324);
   const twinkle=halo(true);
   const stars=[[-.21,6.3],[.68,13.9],[-.73,21.1],[.37,28.3],[-.55,35.9],[.58,43.4],[-.13,49.75]].map(([x,d])=>{
@@ -499,8 +499,8 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
     ambient.intensity=1.29-dusk*.85;
     scene.fog.color.copy(dayFog).lerp(darkFog,dusk);
     const weather=env.weather.value;
-    coast.visible=weather!==2;sails.visible=weather===0;town.visible=weather===2;
-    scene.fog.density=.00324;
+    town.visible=hasTown(weather);coast.visible=!town.visible;sails.visible=false;
+    scene.fog.density=.00275;
     if(weather){
       const rain=weather===2,late=T.MathUtils.smoothstep(dusk,.09,1);
       scene.fog.color.setHex(rain?0xc3d8d5:0xdde3ee).lerp(new T.Color(rain?0x253c50:0x2b395c),late);
@@ -511,7 +511,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       ambient.groundColor.setHex(rain?0x829a98:0xb9c9e3).lerp(new T.Color(0x485178),late);
       ambient.intensity=(rain?2.12:2.24)-late*1.44;
     }else sun.color.setHex(0xffbe73);
-    if(town.visible)village(t,dusk);
+    if(town.visible)village(t,dusk,weather===0);
     land(dusk);islet(t);boats.forEach(f=>f(t));flock(t);decks.forEach(deck=>deck(t,dusk));
     shore.update(t,dusk);
     stars.forEach(({g,dust,got},i)=>{

@@ -2,6 +2,7 @@ import {travel,trees,camp,floorAt,canWalk,docks} from './explore.js';
 
 export const LIMIT=4, ROUND=90, COOLDOWN=.44, SPEED=48;
 export const colors=['#ffca68','#66e4ed','#ff8ea4','#bda0ff'];
+const TAG_RADIUS=.46;
 const starts=[[-9,-4],[9,-4],[0,-13],[0,6]];
 const pads=[...starts,[-20,-3],[21,-4],[-17,-27],[22,-34],
   ...docks.flatMap(a=>[[a.x,0],[a.x,a.end-3],[a.x,20]])];
@@ -111,9 +112,9 @@ function advance(state,inputs,dt){
     orb.x+=orb.vx*dt;orb.y+=orb.vy*dt;orb.d+=orb.vd*dt;
     if(blocked(orb))return false;
     for(const {p,base} of targets){
-      if(p===owner||Math.abs(p.x-orb.x)>.58||Math.abs(p.d-orb.d)>.58)continue;
+      if(p===owner||Math.abs(p.x-orb.x)>TAG_RADIUS||Math.abs(p.d-orb.d)>TAG_RADIUS)continue;
       const vertical=orb.y-clamp(orb.y,base+.43,base+1.48);
-      if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<.58){
+      if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<TAG_RADIUS){
         if(!tagged.has(p))tagged.set(p,owner);
         return false;
       }
@@ -152,7 +153,7 @@ export function practiceInput(bot,target,time){
     else if(to)waypoint=Math.abs(bot.x-to.x)>1?{x:to.x,d:-3}:target;
   }
   const heading=waypoint?Math.atan2(waypoint.x-bot.x,waypoint.d-bot.d):yaw;
-  const sway=.11*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
+  const sway=.085*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
   const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;
   return {x:Math.sin(heading)*speed+Math.cos(heading)*side,d:Math.cos(heading)*speed-Math.sin(heading)*side,
     yaw:yaw+sway,pitch,fire:!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};

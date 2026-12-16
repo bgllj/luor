@@ -1,16 +1,16 @@
-import {coast,trees,docks,destinations,shoals} from './explore';
+import {hasTown,coast,trees,docks,destinations,shoals} from './explore';
 
 export function drawChart(el,weather,x,d,yaw,jump){
   const bank=Array.from({length:160},(_,i)=>i-80).map(a=>a+','+coast(a).toFixed(1)).join(' ');
   const markers=destinations(weather);
-  const shape=weather===2?
-    `<path d="M-50 52l35 22m-32 41 34 13m86-18 35-26" fill="none" stroke="#46655c" stroke-width="10"/>
+  const shape=hasTown(weather)?
+    `<path d="M-50 52l35 22m-32 41 34 13m86-18 35-26M29 70l22-16" fill="none" stroke="#46655c" stroke-width="10"/>
      <ellipse cx="16" cy="128" rx="12" ry="10" fill="#567466"/>
      <path d="M20 98L84 112" stroke="#d7cbab" stroke-width="3"/>
      <path d="M20 98L84 112" stroke="#485854" stroke-dasharray="1 2" stroke-width="1"/>`:
     `<path d="M-93 131Q-71 159-48 145T-10 133Q-29 110-65 118Z" fill="#526f62" stroke="#89a18b"/>
      <path d="M-44 129v12m-3 0h6m-3 0-4 4m4-4 4 4" stroke="#eec78a" stroke-width="1.4"/>`;
-  const labels=weather===2?[[-31,82,'水乡'],[13,144,'古塔'],[58,121,'石拱桥']]:[[-48,154,'灯塔岛']];
+  const labels=hasTown(weather)?[[-31,82,'水乡'],[13,144,'古塔'],[58,121,'石拱桥']]:[[-48,154,'灯塔岛']];
   el.innerHTML=`<svg viewBox="0 0 226 237" aria-hidden="true">
    <defs>
      <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 22V0H22" fill="none" stroke="#c8eeee" opacity=".11" stroke-width=".65"/></pattern>

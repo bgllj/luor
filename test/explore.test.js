@@ -44,9 +44,9 @@ test('A boat can cross under the central arch but cannot sail through a pier',()
 
 test('Weather changes put boats on water, even when an island replaces open water',()=>{
   assert.ok(canSail(-51,131,2));
-  const {x,d}=clearWater(-51,131,0);
-  assert.ok(canSail(x,d,0));
-  assert.deepEqual(clearWater(x,d,0),{x,d});
+  const {x,d}=clearWater(-51,131,1);
+  assert.ok(canSail(x,d,1));
+  assert.deepEqual(clearWater(x,d,1),{x,d});
 });
 
 test('Long steps respect pier railings, land limits and the edge of the bay',()=>{
@@ -56,4 +56,13 @@ test('Long steps respect pier railings, land limits and the edge of the bay',()=
   assert.ok(!canWalk(0,limits.back-1));
   const edge=travel(0,76,0,200,true,1);
   assert.ok(edge.d<=limits.far&&edge.d>limits.far-.15);
+});
+
+test('Sunset and rain share the town, bridge and waterfront collision bounds',()=>{
+  for(const weather of [0,2]){
+    assert.equal(destinations(weather).at(-1).name,'石桥水道');
+    assert.ok(!canSail(40,62,weather));
+    assert.ok(canSail(51,105,weather));
+  }
+  assert.equal(destinations(1).at(-1).name,'灯塔湾');
 });

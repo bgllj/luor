@@ -101,6 +101,7 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
   village(-31,-62,.6,4);
   village(-30,-122,.34,4);
   village(93,-95,-.7,5);
+  village(40,-62,-.6,3);
   const tower=group(16,-128),top=batch(tower);
   top.cyl(masonry,0,1,0,7,13,4);
   for(let k=0;k<6;k++){
@@ -210,11 +211,11 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     a.position.set(x,y,z);a.renderOrder=6;root.add(a);return {a,x};
   });
 
-  return (time,dusk)=>{
+  return (time,dusk,sunset)=>{
     boats.forEach(f=>f(time));
     banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});
-    fog.opacity=.49;
-    fog.color.setHex(0xd4e6e6).lerp(new T.Color(0x234456),dusk);
+    fog.opacity=sunset?.19:.49;
+    fog.color.setHex(sunset?0xffbf87:0xd4e6e6).lerp(new T.Color(0x234456),dusk);
     lights.forEach((s,i)=>s.material.opacity=.99+dusk*.46+.06*Math.sin(time*2+i));
   };
 }
