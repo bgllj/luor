@@ -1,5 +1,6 @@
+import {prediction} from './prediction.js';
 import PeerJS from 'peerjs';
-import {LIMIT,player,start,controls,tick,practiceInput} from './arena.js';
+import {LIMIT,ROUND,player,start,controls,tick,practiceInput} from './arena.js';
 import {roomKeys,openRelay} from './relay.js';
 
 const Peer=PeerJS.Peer||PeerJS;
@@ -26,6 +27,7 @@ export function createSession({name,code,weather,practice,input,onState,onError,
   const host=!code,room=practice?'':code||randomId(),tag=randomId();
   // Each slot has either a direct connection or an authenticated relay session.
   const connections=new Map(),inputs=new Map();
+  let predicted,sequence=0,previousInput=null;
   let peer,server,keys,relay,closed=false,ready=false,me=0,last=performance.now(),contact=last;
   let sent=0,received=0,peerTarget,signalling=false,triedRelay=false;
   let state={status:'waiting',weather,players:[player(0,name)]};
@@ -87,7 +89,9 @@ export function createSession({name,code,weather,practice,input,onState,onError,
     const cmd=controls(data);
     if(!cmd)return;
     for(const key of ['fire','flame','ward','jump'])cmd[key] ||= !!inputs.get(id)?.[key];
-    inputs.set(id,{...cmd,at:performance.now()});
+    // Accept only an input number, never a guest position or guest clock.
+    const seq=Number.isSafeInteger(data.seq)&&data.seq>0?data.seq:0;
+    inputs.set(id,{...cmd,seq,at:performance.now()});
   }
   function accept(conn){
     let id;
@@ -118,7 +122,12 @@ export function createSession({name,code,weather,practice,input,onState,onError,
     if(!Array.isArray(data?.state?.players)||!data.state.players.some(p=>p?.id===data.me))return;
     if(!ready)onStatus(relay?'已通过加密中转连接':'已直连');
     ready=true;contact=performance.now();
-    state=data.state;me=data.me;onState(state,me);
+    state=data.state;me=data.me;
+    if(state.status==='playing'){
+      predicted??=prediction();
+      predicted.receive(state,me,contact);
+    }else{predicted=null;previousInput=null;}
+    onState(state,me);
   }
   function relayState(msg){
     if(msg.seq<=received)return;
@@ -198,6 +207,27 @@ export function createSession({name,code,weather,practice,input,onState,onError,
       });
     }catch{if(!host)fallback();}
   }
+  // Frame sampling removes an extra timer interval on key presses and casts.
+  // Periodic sends still cover background tabs and unchanged held controls.
+  function transmit(now,peek){
+    if(relay?!relay.ready:!server?.open||server.dataChannel?.bufferedAmount>=32768)return;
+    if(peek&&previousInput){
+      const old=previousInput;
+      const action=peek.fire||peek.flame||peek.ward||peek.jump||peek.hold!==old.hold;
+      const change=peek.run!==old.run||Math.hypot(peek.x-old.x,peek.d-old.d)>.35;
+      if(!action&&(!change||now-sent<20)&&now-sent<(relay?98:48))return;
+    }else if(previousInput&&now-sent<(relay?95:45))return;
+    const cmd={...input(),seq:++sequence};
+    previousInput=cmd;sent=now;
+    predicted.sent(cmd,now);
+    if(relay)relay.send({tag,input:cmd});else send(server,cmd);
+  }
+  function frame(peek){
+    if(!predicted)return state;
+    const now=performance.now();
+    transmit(now,peek);
+    return predicted.sample(now);
+  }
   const loop=setInterval(()=>{
     const now=performance.now();
     if(!ready){
@@ -208,12 +238,8 @@ export function createSession({name,code,weather,practice,input,onState,onError,
     }
     if(!host){
       if(now-contact>15000)return fail('房主长时间没有响应，请重新加入');
-      const playing=state.status==='playing';
-      if(relay){
-        if(relay.ready&&now-sent>=(playing?95:2000)){
-          sent=now;relay.send({tag,input:playing?input():null});
-        }
-      }else if(playing)send(server,input());
+      if(state.status==='playing')transmit(now);
+      else if(relay?.ready&&now-sent>=2000){sent=now;relay.send({tag});}
       return;
     }
     for(const [id,link] of connections)if(link.tag&&now-link.seen>15000)remove(id);
@@ -221,7 +247,15 @@ export function createSession({name,code,weather,practice,input,onState,onError,
       inputs.set(0,controls(input()));
       if(practice)inputs.set(1,practiceInput(state.players[1],state.players[0],state.time));
       for(const [id,cmd] of inputs)if(now-cmd.at>400)inputs.delete(id);
+      const before=state.time;
       tick(state,inputs,(now-last)/1000);
+      const simulated=Math.max(0,Math.min(150,(Math.min(ROUND,before)-state.time)*1000));
+      for(const p of state.players){
+        const cmd=inputs.get(p.id);
+        if(!cmd?.seq||!simulated)continue;
+        p.ackMs=(p.ack===cmd.seq?p.ackMs:0)+Math.round(simulated);
+        p.ack=cmd.seq;
+      }
       for(const cmd of inputs.values())if(cmd)cmd.fire=cmd.jump=cmd.flame=cmd.ward=false;
       last=now;publish(state.status!=='playing');
     }else if(now-last>2000){last=now;publish();}
@@ -231,5 +265,10 @@ export function createSession({name,code,weather,practice,input,onState,onError,
     state.players.push(player(1,'陪练'));
     queueMicrotask(begin);
   }else connect();
-  return {room,host,practice,begin,stop};
+  return {room,host,practice,begin,stop,frame,
+    get connection(){
+      const delay=predicted?.delay;
+      return host?'':(relay?'加密中转':'直连')+(delay?' · 操作确认约 '+delay+' ms':'');
+    }
+  };
 }

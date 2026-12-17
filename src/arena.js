@@ -14,7 +14,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 export function player(id,name){
   const [x,d]=townStarts[id];
   return {id,name,x,d,town:true,yaw:Math.atan2(plaza.x-x,plaza.d-d),pitch:-.032,score:0,shield:0,cool:0,
-    hp:MAX_HP,damage:0,charge:0,autoCast:false,sealCD:0,beam:null,dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
+    hp:MAX_HP,damage:0,ack:0,ackMs:0,charge:0,autoCast:false,sealCD:0,beam:null,dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
 }
 
 export function start(players,weather){
@@ -186,18 +186,27 @@ function advance(state,inputs,dt){
   }
 }
 
+// Reuse exactly the same movement, collision and spell rules for a guest's
+// local preview. Its one-player scene has no targets and never enters a match.
+export function preview(scene,cmd,elapsed){
+  simulate(scene,new Map([[scene.players[0].id,cmd]]),elapsed);
+}
+
 export function tick(state,inputs,elapsed){
   if(state.status!=='playing')return;
   const before=state.time;
   state.time=Math.max(0,before-elapsed);
   if(state.players.length<2){state.status='cancelled';return;}
+  simulate(state,inputs,Math.min(.15,Math.min(before,ROUND)-state.time));
+  if(!state.time)state.status='finished';
+}
+
+function simulate(state,inputs,dt){
   // Keep the travelled distance small enough for thin trees and moving players.
-  let dt=Math.min(.15,Math.min(before,ROUND)-state.time);
   while(dt>0){
     const step=Math.min(.2/SPEED,dt);
     advance(state,inputs,step);dt-=step;
   }
-  if(!state.time)state.status='finished';
 }
 
 export function practiceInput(bot,target,time){

@@ -7,7 +7,7 @@ import sound from './audio.js';
 const $=id=>document.getElementById(id);
 export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,readPref,savePref}){
   let jump=false,shot=false,held=false,flame=false,ward=false;
-  let session,state,me,view,model,last,rosterKey='',feedback=0;
+  let session,state,me,view,model,last,display,rosterKey='',feedback=0;
   $('nickname').value=readPref('nickname','');
   function chooseSky(index){
     $('arenaSky').value=String(index);
@@ -26,7 +26,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     $('roomClose').hidden=!!state&&!view;
     $('roomTitle').textContent=view?'对战中':'魔法对决';
     $('roomStatus').textContent='';
-    if(view)lobby();
+    if(view){lobby();$('roomStatus').textContent=session.connection;}
   }
   function leave(reason=''){
     session?.stop();session=state=null;
@@ -79,7 +79,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }
     const p=state.players.find(p=>p.id===id);
     if(!view){
-      view=arenaView(scene,$('radar'),lightMap);last={...p};resetInput();rosterKey='';feedback=0;
+      view=arenaView(scene,$('radar'),lightMap);last={...p};display=last;spellKey='';resetInput();rosterKey='';feedback=0;
       document.body.classList.add('playing');$('battle').hidden=false;
       $('guard').textContent='';$('impact').className='';
       model=firstPerson(lightMap,view.maps);
@@ -87,29 +87,11 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }
     const hurt=p.hp<last.hp,scored=p.score>last.score,hit=p.damage>last.damage;
     if(p.dead)resetInput();
-    const ratio=chargeRatio(p.charge);
-    if(p.charge>ASCEND&&last.charge<=ASCEND)sound.cast('rise');
-    if(ratio===1&&chargeRatio(last.charge)<1)sound.cast('ready');
+    if(session.host){spells(p);display={...p};}
     $('health').textContent=p.hp+' / '+MAX_HP;
     $('life').style.setProperty('--hp',100*p.hp/MAX_HP+'%');
     $('life').classList.toggle('low',p.hp<=MAX_HP*.25);
-    $('charging').hidden=p.dead||state.time>ROUND||(!ratio&&!p.sealCD);
-    $('charging').classList.toggle('cooling',!!p.sealCD);
-    $('charging').style.setProperty('--power',100*ratio+'%');
-    $('chargeText').textContent=p.sealCD?'星陨阵 · '+p.sealCD.toFixed(1)+' 秒':
-      ratio===1?'松开释放 · '+(MAX_HOLD-p.charge).toFixed(1)+' 秒':
-      p.charge>=CAST_THRESHOLD?'松开释放 · '+Math.round(ratio*100)+'%':'升空蓄力';
-    $('fireLabel').textContent=ratio?'释放':'星弹';
     $('impact').className=hurt?'hurt':hit?'hit':'';
-    if(p.shots>last.shots)sound.cast(p.spell);
-    if(p.ward>last.ward)sound.cast('ward');
-    $('battle').classList.toggle('warded',p.ward>0&&!p.dead);
-    for(const [key,cd,max] of [['flame',p.flameCD,FLAME_CD],['ward',p.wardCD,WARD_CD]]){
-      const button=$(key);
-      button.style.setProperty('--charge',(1-cd/max)*360+'deg');
-      button.disabled=!!(cd||p.dead||state.time>ROUND);
-      button.querySelector('span').textContent=key==='ward'&&p.ward?'守护中':cd?cd.toFixed(1):key==='ward'?'冰盾':'焰扇';
-    }
     if(hurt||hit){
       $('guard').textContent=scored?'击败 +'+(p.score-last.score):hurt?'−'+(last.hp-p.hp):'命中 '+(p.damage-last.damage);
       feedback=performance.now()+650;
@@ -123,8 +105,6 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     $('timer').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
     $('points').textContent=p.score;
     $('callout').textContent=state.time>ROUND?Math.ceil(state.time-ROUND):p.dead?'复活 · '+Math.ceil(p.dead):'';
-    $('fire').style.setProperty('--ready',(1-p.cool/COOLDOWN)*360+'deg');
-    $('reticle').style.setProperty('--spread',(p.cool/COOLDOWN*7)+'px');
     const key=state.players.map(r=>r.id+'-'+r.score).join(',');
     if(key!==rosterKey){
       rosterKey=key;
@@ -135,6 +115,38 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
       if(!$('room').hidden)lobby();
     }
   }
+  let spellKey='';
+  function spells(p){
+    // Avoid rebuilding the HUD at display frequency when only the camera moves.
+    const key=[p.shots,p.dead>0,state.time>ROUND,p.ward>0,p.charge.toFixed(2),p.cool.toFixed(2),
+      p.sealCD.toFixed(1),p.flameCD.toFixed(1),p.wardCD.toFixed(1),!!p.flameCD,!!p.wardCD,!!p.sealCD].join('/');
+    if(key===spellKey)return;
+    spellKey=key;
+    const ratio=chargeRatio(p.charge);
+    if(p.charge>ASCEND&&display.charge<=ASCEND)sound.cast('rise');
+    if(ratio===1&&chargeRatio(display.charge)<1)sound.cast('ready');
+    $('charging').hidden=p.dead||state.time>ROUND||(!ratio&&!p.sealCD);
+    $('charging').classList.toggle('cooling',!!p.sealCD);
+    $('charging').style.setProperty('--power',100*ratio+'%');
+    $('chargeText').textContent=p.sealCD?'星陨阵 · '+p.sealCD.toFixed(1)+' 秒':
+      ratio===1?'松开释放 · '+(MAX_HOLD-p.charge).toFixed(1)+' 秒':
+      p.charge>=CAST_THRESHOLD?'松开释放 · '+Math.round(ratio*100)+'%':'升空蓄力';
+    $('fireLabel').textContent=ratio?'释放':'星弹';
+    if(p.shots>display.shots)sound.cast(p.spell);
+    if(p.ward>0&&!display.ward)sound.cast('ward');
+    $('battle').classList.toggle('warded',p.ward>0&&!p.dead);
+    for(const [key,cd,max] of [['flame',p.flameCD,FLAME_CD],['ward',p.wardCD,WARD_CD]]){
+      const button=$(key);
+      button.style.setProperty('--charge',(1-cd/max)*360+'deg');
+      button.disabled=!!(cd||p.dead||state.time>ROUND);
+      button.querySelector('span').textContent=key==='ward'&&p.ward?'守护中':cd?cd.toFixed(1):key==='ward'?'冰盾':'焰扇';
+    }
+    $('fire').style.setProperty('--ready',(1-p.cool/COOLDOWN)*360+'deg');
+    $('reticle').style.setProperty('--spread',(p.cool/COOLDOWN*7)+'px');
+  }
+  function pendingInput(){
+    return {...readInput(),fire:shot,hold:held,jump,flame,ward};
+  }
   function connect(code,practice=false){
     if(session)return;
     const name=nickname($('nickname').value);
@@ -144,7 +156,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     session=createSession({name,code,practice,weather:Number($('arenaSky').value),onError:leave,
       onStatus(message){$('roomStatus').textContent=message;},
       input(){
-        const cmd={...readInput(),fire:shot,hold:held,jump,flame,ward};
+        const cmd=pendingInput();
         shot=jump=flame=ward=false;return cmd;
       },
       onState(next,id){
@@ -175,8 +187,8 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   $('leaveRoom').onclick=()=>leave();
   function cast(key){
     if(!view||last.dead||state.time>ROUND)return;
-    if(key==='flame'&&!last.flameCD)flame=true;
-    if(key==='ward'&&!last.wardCD)ward=true;
+    if(key==='flame'&&!display.flameCD)flame=true;
+    if(key==='ward'&&!display.wardCD)ward=true;
   }
   $('flame').onclick=()=>cast('flame');
   $('ward').onclick=()=>cast('ward');
@@ -184,7 +196,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   $('copyLink').onclick=async()=>{
     const code=session.room;
     const url=new URL(location.href);
-    url.search='?v=magic3';
+    url.search='?v=magic3a';
     url.hash='room='+code;
     try{
       await navigator.clipboard.writeText(url.href);
@@ -202,10 +214,15 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   invitation();
   return {open,close,fire,leap,cast,resetInput,
     render(renderer,aspect,dt,yaw,pitch){
-      model.render(renderer,aspect,last,dt,yaw,pitch,weather());
+      model.render(renderer,aspect,display,dt,yaw,pitch,weather());
     },
     get active(){return !!view;},draw(dt,yaw){
-    view.draw(state,me,yaw,dt);
-    return last;
+    const frame=session.host?state:session.frame(pendingInput());
+    if(!session.host){
+      const p=frame.players.find(q=>q.id===me);
+      spells(p);display=p;
+    }
+    view.draw(frame,me,yaw,dt);
+    return display;
   }};
 }
