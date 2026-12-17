@@ -1,4 +1,4 @@
-import {townWalk,townFloor,townStart,streets,inside} from './town.js';
+import {battleWalk,plaza,townWalk,townFloor,townStart,streets,inside} from './town.js';
 // Local metres. x points right, d increases toward open water (world z = -d).
 export const HEIGHT=1.44;
 export const docks=[
@@ -133,9 +133,12 @@ export function canSail(x,d,weather){
 
 // Small steps keep a fast boat from crossing a thin obstacle in a slow frame.
 export function travel(x,d,dx,dd,boat,weather){
+  return slide(x,d,dx,dd,boat?canSail:canWalk,weather);
+}
+
+export function slide(x,d,dx,dd,free,weather){
   const steps=Math.max(1,Math.ceil(hypot(dx,dd)/.14));
   dx/=steps;dd/=steps;
-  const free=boat?canSail:canWalk;
   for(let i=0;i<steps;i++){
     if(free(x+dx,d+dd,weather)){x+=dx;d+=dd;}
     else if(free(x+dx,d,weather))x+=dx;
@@ -157,23 +160,23 @@ export function clearWater(x,d,weather){
 // Find a walking route back to the central boardwalk, including from either
 // side jetty. Build this grid only when automatic walking is requested on land.
 let home;
-function buildPaths(){
-  const table=new Map(),queue=[{x:0,d:0,next:null}];
-  table.set(0,queue[0]);
+function buildPaths(start={x:0,d:0},walkable=canWalk){
+  const table=new Map(),queue=[{x:start.x,d:start.d,next:null}];
+  table.set(start.x*200+start.d,queue[0]);
   for(let i=0;i<queue.length;i++){
     const node=queue[i];
     for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]]){
       const x=node.x+u,d=node.d+v,k=x*200+d;
-      if(table.has(k)||!canWalk(x,d)||!canWalk(x-u*.5,d-v*.5))continue;
+      if(table.has(k)||!walkable(x,d)||!walkable(x-u*.5,d-v*.5))continue;
       const point={x,d,next:node};
       table.set(k,point);queue.push(point);
     }
   }
   return table;
 }
-function direct(a,b){
+function direct(a,b,walkable=canWalk){
   const dx=b.x-a.x,dd=b.d-a.d,n=Math.ceil(hypot(dx,dd)/.15);
-  for(let i=1;i<n;i++)if(!canWalk(a.x+i*dx/n,a.d+i*dd/n))return false;
+  for(let i=1;i<n;i++)if(!walkable(a.x+i*dx/n,a.d+i*dd/n))return false;
   return true;
 }
 export function routeHome(x,d){
@@ -192,37 +195,36 @@ export function routeHome(x,d){
   return path;
 }
 
-function closestNode(start){
+function closestNode(start,table=home,walkable=canWalk){
   const {x,d}=start;
   let node, best=Infinity;
   for(let a=Math.round(x)-3;a<=x+3;a++)for(let b=Math.round(d)-3;b<=d+3;b++){
-    const point=home.get(a*200+b),len=hypot(a-x,b-d);
-    if(point&&len<best&&direct(start,point)){node=point;best=len;}
+    const point=table.get(a*200+b),len=hypot(a-x,b-d);
+    if(point&&len<best&&direct(start,point,walkable)){node=point;best=len;}
   }
   return node;
 }
 
-// Reuse the auto-walk grid for the practice traveller. Cache the search until
-// the destination cell changes and skip visible intermediate waypoints.
-let trailGoal,paths;
+// Build the practice grid inside the match boundary, without either exit.
+let arenaGrid,trailGoal,paths;
 export function nextTurn(start,goal){
-  if(direct(start,goal))return null;
-  if(!home)home=buildPaths();
-  const end=closestNode(goal),first=closestNode(start);
+  if(direct(start,goal,battleWalk))return null;
+  if(!arenaGrid)arenaGrid=buildPaths(plaza,battleWalk);
+  const end=closestNode(goal,arenaGrid,battleWalk),first=closestNode(start,arenaGrid,battleWalk);
   if(!end||!first)return null;
   if(end!==trailGoal){
     trailGoal=end;paths=new Map([[end,null]]);
     const queue=[end];
     for(let i=0;i<queue.length;i++){
       const node=queue[i],key=node.x*200+node.d;
-      if(!node.links)node.links=[-200,200,-1,1].map(k=>home.get(key+k))
-        .filter(n=>n&&direct(node,n));
+      if(!node.links)node.links=[-200,200,-1,1].map(k=>arenaGrid.get(key+k))
+        .filter(n=>n&&direct(node,n,battleWalk));
       for(const link of node.links)if(!paths.has(link)){
         paths.set(link,node);queue.push(link);
       }
     }
   }
   let dest=first;
-  while(paths.get(dest)&&direct(start,paths.get(dest)))dest=paths.get(dest);
+  while(paths.get(dest)&&direct(start,paths.get(dest),battleWalk))dest=paths.get(dest);
   return dest;
 }

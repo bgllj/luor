@@ -496,14 +496,14 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
     for(let i=0;i<8;i++) dust.push(glow(g,lightMap,0xffdf6c,0,0,0,.092,1.48));
     return {g,x,d,dust,got:false};
   });
-  function update(t,dusk,showStars){
+  function update(t,dusk,showStars,battle=false){
     sun.intensity=5.45*(1-T.MathUtils.smoothstep(dusk,.15,.74));
     ambient.color.setHex(0xffdee2).lerp(new T.Color(0x918cce),dusk);
     ambient.groundColor.setHex(0xccc0cf).lerp(new T.Color(0x946a7d),dusk);
     ambient.intensity=1.29-dusk*.85;
     scene.fog.color.copy(dayFog).lerp(darkFog,dusk);
     const weather=env.weather.value;
-    town.visible=hasTown(weather);coast.visible=!town.visible;sails.visible=false;
+    town.visible=battle||hasTown(weather);coast.visible=!town.visible;sails.visible=false;
     scene.fog.density=.00275;
     if(weather){
       const rain=weather===2,late=T.MathUtils.smoothstep(dusk,.09,1);
@@ -515,7 +515,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       ambient.groundColor.setHex(rain?0x829a98:0xb9c9e3).lerp(new T.Color(0x485178),late);
       ambient.intensity=(rain?2.12:2.24)-late*1.44;
     }else sun.color.setHex(0xffbe73);
-    if(town.visible)village(t,dusk,weather===0);
+    if(town.visible)village(t,dusk,weather===0,battle);
     land(dusk);islet(t);boats.forEach(f=>f(t));flock(t);decks.forEach(deck=>deck(t,dusk));
     shore.update(t,dusk);
     stars.forEach(({g,dust,got},i)=>{

@@ -1,7 +1,7 @@
 import {Peer} from 'peerjs';
 import {LIMIT,player,start,controls,tick,practiceInput} from './arena.js';
 
-const prefix='luor-light-v3-';
+const prefix='luor-light-v4-';
 function randomId(){
   return Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 }

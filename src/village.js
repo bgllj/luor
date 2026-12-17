@@ -1,4 +1,5 @@
-import {blocks,streets,bridge,archHeight} from './town.js';
+import {furnishMarket} from './market.js';
+import {blocks,streets,bridge,archHeight,props} from './town.js';
 import * as T from 'three';
 
 const PI=Math.PI;
@@ -303,6 +304,17 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
       c.beginPath();c.moveTo(x,z);c.lineTo(x-3,z+8);c.lineTo(x-3,z+15);
       c.lineTo(x+15,z+15);c.lineTo(x+18,z+7);c.lineTo(x+18,z);c.fill();
     }
+    for(const r of props){
+      c.save();c.translate(r.x,-r.d);c.shadowBlur=13;
+      c.fillStyle='#17132680';c.shadowColor='#27181d';
+      c.fillRect(-r.w/2,-r.h/2,r.w,r.h);
+      c.shadowBlur=0;c.fillStyle='#27192e58';
+      c.transform(1,0,-.37,1,0,0);
+      if(r.kind==='tree'){
+        c.beginPath();c.ellipse(0,4.1,2.65,3.1,0,0,2*PI);c.fill();
+      }else c.fillRect(-r.w/2,0,r.w,3.7);
+      c.restore();
+    }
   });
   flags.anisotropy=4;
   const road=new T.MeshPhongMaterial({map:flags,shininess:16,specular:0x28201a});
@@ -335,9 +347,11 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     }
   }
   paving.flush();
-  return (time,dusk,sunset)=>{
-    market.visible=sunset;west.visible=!sunset;
-    boats.forEach(f=>f(time,sunset));
+  const streetLife=furnishMarket(market,{batch,tex,matte,plank,lit,lantern});
+  return (time,dusk,sunset,battle)=>{
+    market.visible=sunset||battle;west.visible=!market.visible;
+    if(market.visible)streetLife(time,battle);
+    boats.forEach(f=>f(time,market.visible));
     riverLights.visible=sunset;
     if(sunset)rafts.forEach(f=>f(time));
     banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});

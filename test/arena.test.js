@@ -1,23 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {controls,player,start,tick,ROUND,practiceInput} from '../src/arena.js';
-import {canWalk,trees} from '../src/explore.js';
+import {battleWalk,props} from '../src/town.js';
 
 const match=(size=2)=>start(Array.from({length:size},(_,id)=>player(id,'旅人'+id)),2);
 function run(state,seconds,inputs=new Map()){
   for(let n=0;n<Math.round(seconds*20);n++)tick(state,inputs,.05);
 }
-const fire={x:0,d:0,yaw:Math.PI/2,pitch:-.032,fire:true};
+const fire={x:0,d:0,yaw:0,pitch:-.032,fire:true};
 const shot=(s,cmd=fire)=>tick(s,new Map([[0,cmd]]),.05);
 
-test('Countdown, sprint outside the old arena, land limits and clock',()=>{
+test('Countdown, sprint to shopfront, street limits and clock',()=>{
   const game=match(4);
-  for(const p of game.players)assert.ok(canWalk(p.x,p.d));
+  for(const p of game.players)assert.ok(battleWalk(p.x,p.d));
   const inputs=new Map([[0,controls({x:9,d:0,yaw:0,pitch:0,run:true,score:999})]]);
   run(game,2,inputs);
-  assert.equal(game.players[0].x,-9);
+  assert.equal(game.players[0].x,-37);
   run(game,6,inputs);
-  assert.ok(game.players[0].x>30);
+  assert.ok(game.players[0].x>-35&&game.players[0].x<-33);
   assert.equal(game.players[0].score,0);
   tick(game,inputs,ROUND);
   assert.equal(game.status,'finished');
@@ -39,15 +39,15 @@ test('One point on a ranged hit, cooldown, protected respawn and rematch',()=>{
   shot(game);shot(game);
   assert.equal(game.orbs.length,1);
   assert.equal(a.score,0);
-  assert.equal(a.x,-9);
+  assert.equal(a.x,-37);
   run(game,.4);
   assert.equal(game.orbs.length,0);
   assert.equal(a.score,1);
   assert.ok(b.dead>0);
   run(game,2);
   assert.equal(b.dead,0);
-  assert.ok(b.shield>0&&canWalk(b.x,b.d));
-  Object.assign(b,{x:9,d:-4});
+  assert.ok(b.shield>0&&battleWalk(b.x,b.d));
+  Object.assign(b,{x:-37,d:87});
   shot(game);run(game,.5);
   assert.equal(a.score,1);
   tick(game,new Map([[1,fire]]),.05);
@@ -66,12 +66,15 @@ test('Orbs respect aim, terrain, trees, and departing players',()=>{
   assert.equal(a.score,0);
   shot(game,{...fire,pitch:-1});run(game,.5);
   assert.equal(game.orbs.length,1);
-  const tree=trees.find(t=>t.x>6&&t.x<9&&t.d>-10);
+  run(game,.4);
+  assert.equal(game.orbs.length,0);
+  const tree=props.find(p=>p.kind==='tree');
   Object.assign(a,{x:tree.x-2,d:tree.d});
   Object.assign(b,{x:tree.x+2,d:tree.d});
-  shot(game);run(game,.5);
+  shot(game,{...fire,yaw:Math.PI/2});run(game,.5);
   assert.equal(a.score,0);
-  assert.equal(game.orbs.length,1);
+  assert.equal(game.orbs.length,0);
+  shot(game);assert.equal(game.orbs.length,1);
   game.players=[b,player(2,'new')];run(game,.1);
   assert.equal(game.orbs.length,0);
 });
@@ -79,7 +82,7 @@ test('Orbs respect aim, terrain, trees, and departing players',()=>{
 test('Simultaneous hits allow both players to score',()=>{
   const game=match(),[a,b]=game.players;
   game.time=ROUND;
-  tick(game,new Map([[0,fire],[1,{...fire,yaw:-Math.PI/2}]]),.1);
+  tick(game,new Map([[0,fire],[1,{...fire,yaw:Math.PI}]]),.1);
   run(game,.5);
   assert.deepEqual([a.score,b.score],[1,1]);
 });

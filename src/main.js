@@ -491,7 +491,7 @@ async function main(){
 
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
-    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active);
+    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
     water(cam,t,dusk,updateMirror,quality);updateMirror=false;
   }

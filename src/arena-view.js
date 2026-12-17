@@ -1,7 +1,7 @@
-import {blocks,streets,bridge} from './town.js';
+import {blocks,district,props} from './town.js';
 import * as T from 'three';
 import {colors,SPEED,COOLDOWN} from './arena.js';
-import {floorAt,docks,coast,limits} from './explore.js';
+import {floorAt} from './explore.js';
 
 import {sunsetTraveller} from './sunset-traveller.js';
 
@@ -138,24 +138,17 @@ function lightOrb(map){
   }};
 }
 
-function drawCoast(ctx,local,yaw){
+function drawTown(ctx,local,yaw){
   ctx.clearRect(0,0,288,180);
   ctx.save();ctx.translate(144,90);ctx.rotate(-yaw);ctx.scale(3,-3);ctx.translate(-local.x,-local.d);
-  ctx.beginPath();ctx.moveTo(-limits.land,limits.back);
-  for(let x=-limits.land;x<=limits.land;x++)ctx.lineTo(x,coast(x));
-  ctx.lineTo(limits.land,limits.back);ctx.closePath();
-  ctx.fillStyle='#66998666';ctx.fill();
-  ctx.strokeStyle='#ccede88c';ctx.lineWidth=.55;ctx.stroke();
-  ctx.fillStyle='#d6c6a0b3';
-  for(const dock of docks)ctx.fillRect(dock.x-1,0,2,dock.end);
-  if(local.town){
-    ctx.fillStyle='#dfc79d';
-    for(const r of streets)ctx.fillRect(r.x-r.w/2,r.d-r.h/2,r.w,r.h);
-    ctx.fillStyle='#563b32';
-    for(const r of blocks)ctx.fillRect(r.x-r.w/2,r.d-r.h/2,r.w,r.h);
-    ctx.translate(bridge.x,bridge.d);ctx.rotate(bridge.yaw);
-    ctx.fillStyle='#dfc79d';ctx.fillRect(-35,-1.5,70,3);
-  }
+  const paint=(r,color)=>{
+    ctx.fillStyle=color;ctx.fillRect(r.x-r.w/2,r.d-r.h/2,r.w,r.h);
+  };
+  paint(district,'#dac59f');
+  ctx.strokeStyle='#ffe699';ctx.lineWidth=.65;
+  ctx.strokeRect(district.x-district.w/2,district.d-district.h/2,district.w,district.h);
+  for(const r of blocks)paint(r,'#523937');
+  for(const r of props)paint(r,r.kind==='tree'?'#487861':r.kind==='stall'?'#b44630':'#896039');
   ctx.restore();
 }
 
@@ -165,7 +158,7 @@ export function arenaView(scene,radar,lightMap){
   const ctx=radar.getContext('2d');
   function draw(state,me,yaw,dt,weather){
     const local=state.players.find(p=>p.id===me);
-    drawCoast(ctx,local,yaw);
+    drawTown(ctx,local,yaw);
     while(pool.length<state.orbs.length){
       const sprite=lightOrb(lightMap);
       pool.push(sprite);root.add(sprite.group);
@@ -177,7 +170,6 @@ export function arenaView(scene,radar,lightMap){
     for(const avatar of avatars.values())avatar.present=false;
     for(const p of state.players){
       if(p.id!==me){
-        // The local scene selection can change mid-round, independently of the host.
         const key=p.id+(weather===0?colors.length:0);
         if(!avatars.has(key)){
           const avatar=weather===0?sunsetTraveller(colors[p.id],lightMap,playerLabel):traveller(p.id);
