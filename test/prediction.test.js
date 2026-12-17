@@ -5,7 +5,7 @@ import {prediction} from '../src/prediction.js';
 import {battleWalk} from '../src/town.js';
 
 const idle={x:0,d:0,yaw:Math.PI,pitch:-.032};
-const game=()=>({...start([player(0,'host'),player(1,'guest')],0),time:ROUND});
+const game=()=>({...start([player(0,'host'),player(1,'guest')],2),time:ROUND});
 const close=(a,b)=>assert.ok(Math.abs(a-b)<.001, a+' differs from '+b);
 
 // Host processes one 100 ms command per packet. The guest sees the resulting

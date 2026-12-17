@@ -186,7 +186,7 @@ export function sunsetTraveller(color,lightMap,playerLabel){
     else landing*=Math.exp(-dt*11);
     wasAir=p.lift>0;
     air=lerp(air,+wasAir,1-Math.exp(-dt*22));
-    pos.y=floorAt(pos.x,-pos.z)+p.lift;
+    pos.y=floorAt(pos.x,-pos.z,p.campus?0:1)+p.lift;
     shadow.position.y=.032-p.lift;
     shadow.material.opacity=.88/(1+p.lift);
     const speed=Math.hypot(vx,vd),pace=Math.min(1,speed/5.4)*(1-air);

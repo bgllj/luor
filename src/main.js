@@ -1,4 +1,4 @@
-import {townStart} from './town.js';
+import {gate as townStart} from './campus.js';
 import * as T from 'three';
 import {ocean,SUN_AZ} from './sea';
 import {createWorld,LENGTH} from './world';
@@ -25,7 +25,7 @@ async function main(){
   const env=climate(),water=ocean(scene,sky,renderer,env),world=createWorld(scene,wood,norm,stone,renderer,env);
   const air=precipitation(scene,env,renderer);
   const seasons=[
-    ['sun','夕照小镇','坐下看日落','再看一次日落','看夕阳映在小镇的水面上'],
+    ['sun','暮光学园','坐下看日落','再看一次日落','看夕阳映在学园外的海面上'],
     ['snow','雪落海湾','坐下看雪','再看一次飘雪','看雪落在灯塔和海湾上'],
     ['rain','烟雨江南','坐下听雨','再听一场雨','听雨落在江南的屋檐和水面上']
   ];
@@ -35,6 +35,7 @@ async function main(){
   function savePref(key,value){
     try{localStorage.setItem('coast.'+key,value);}catch{}
   }
+  let adaptive=1,frameCost=0,frames=0;
   let duel,solo,revivals=0,lift=0;
   function collectStars(){return $('collect').value==='on';}
   function showCollect(){
@@ -45,10 +46,14 @@ async function main(){
   showCollect();
   let weather=0,sailing=false,route=[],blocked=0;
   function selectWeather(index,persist=true){
-    if(index!==0&&!sailing&&d>40&&!(d<=51&&Math.abs(px)<=3.1)&&!duel?.active){
-      px=-38;d=39;vx=vz=0;setAuto(false);msg('已返回西码头');
+    if(persist&&index!==weather&&!duel?.active&&!sailing&&phase==='walk'&&(index===0||weather===0)){
+      setAuto(false);vx=vz=0;
+      if(index===0){px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;}
+      else{px=d=0;yaw=lookX=.115;pitch=lookY=-.073;}
+      cam.position.y=HEIGHT+1.63;
     }
     weather=index;
+    if(weather&&adaptive!==1){adaptive=1;resize();}
     env.weather.value=index;
     if(sailing){
       const safe=clearWater(px,d,weather);
@@ -60,7 +65,7 @@ async function main(){
     document.body.dataset.weather=id;
     $('sceneName').textContent=name;
     $('guideTitle').textContent=name;
-    $('guideBody').textContent=(index===0?'沿灯市长街向南过桥可到西码头，向东北走可上石拱桥。':'')+'在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
+    $('guideBody').textContent=index===0?'从西大门沿林荫大道进入行政楼，穿过教学区和后山到海边。G 打开地图，可直达湖边、球场或观景台。': '在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
     if(persist)savePref('scene.v2',id);
     sound.weather(index);updateMirror=true;goal();reveal();
@@ -79,7 +84,7 @@ async function main(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     if(!w||!h)return;
     const density=quality==='smooth'?Math.min(devicePixelRatio*.76,1.16):quality==='ultra'?Math.max(devicePixelRatio,1.5):devicePixelRatio;
-    const scale=Math.min(density,Math.sqrt(maxPixels/w/h));
+    const scale=adaptive*Math.min(density,Math.sqrt(maxPixels/w/h));
     cam.aspect=w/h;cam.fov=clamp(61-8*cam.aspect+6,52,66);
     cam.updateProjectionMatrix();
     const width=Math.round(w*scale),height=Math.round(h*scale);
@@ -92,7 +97,7 @@ async function main(){
   resize();
   addEventListener('resize',resize);
   if(window.ResizeObserver)new ResizeObserver(resize).observe(canvas);
-  $('quality').onchange=e=>{quality=e.target.value;resize();};
+  $('quality').onchange=e=>{quality=e.target.value;adaptive=1;resize();};
   function msg(s,duration=3){
     $('message').textContent=s;$('message').style.opacity=s?'1':'0';toastTime=t+duration;
   }
@@ -119,7 +124,7 @@ async function main(){
     if(phase==='end'){restart();return;}
     if(phase!=='walk'||sailing||viewpoint(px,d))return;
     if(!auto){
-      route=routeHome(px,d);
+      route=routeHome(px,d,weather);
       if(!route){msg('请移到开阔处再开始漫步');return;}
       if(route.length)msg('正沿小路返回主栈桥');
       vx=vz=0;
@@ -133,7 +138,7 @@ async function main(){
     yaw=lookX=place.yaw;
     pitch=lookY=place.pitch??(sailing?-.154:-.073);
     framing=false;$('center').hidden=true;
-    cam.position.y=sailing?1.46:floorAt(px,d)+1.63;
+    cam.position.y=sailing?1.46:floorAt(px,d,weather)+1.63;
     setAuto(false);setMode('game');updateMirror=true;
     msg(place.name,1.6);reveal();
   }
@@ -153,9 +158,13 @@ async function main(){
     if(mode==='map'){closePanel();return;}
     if(mode!=='game'||duel.active)return;
     setMode('map');
+    $('aerial').hidden=weather!==0;
     drawChart($('chart'),weather,px,d,yaw,jump);
   }
+  $('aerial').onclick=()=>{setMode('aerial');updateMirror=true;};
+  $('land').onclick=()=>{cam.position.y=sailing?1.46:floorAt(px,d,weather)+1.63;setMode('game');updateMirror=true;};
   function setMode(m){
+    $('land').hidden=m!=='aerial';
     mode=m;
     if(mode!=='game'){fps.release();releaseFire();duel?.resetInput();}
     $('ui').hidden=mode!=='game';
@@ -193,6 +202,7 @@ async function main(){
   function restart(){
     sailing=false;cam.position.y=HEIGHT+1.63;
     phase='walk';watchProgress=dusk=walk=vx=vz=bob=d=px=count=0;pitch=lookY=-.073;yaw=lookX=(cam.aspect<.62?.145:.115);
+    if(!weather){px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;}
     framing=false;$('center').hidden=true;world.stars.forEach(s=>s.got=false);shooting.forEach(s=>s.visible=false);
     $('total').textContent='0 / 7';msg('');setMode('game');setAuto(false);updateMirror=true;
   }
@@ -206,7 +216,7 @@ async function main(){
     const width=cam.aspect>=1?3840:Math.round(3840*cam.aspect);
     const height=cam.aspect>=1?Math.round(width/cam.aspect):3840;
     renderer.setSize(width,height,false);
-    world.update(t,dusk,false,false,cam.position);water(cam,t,dusk,true,'ultra');
+    world.update(t,dusk,false,false,cam.position,'ultra');water(cam,t,dusk,true,'ultra');
     renderer.render(scene,cam);
     const result=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     resize();renderer.render(scene,cam);
@@ -280,6 +290,7 @@ async function main(){
   $('panel').onclick=e=>{if(e.target===$('panel')&&!(mode==='room'&&$('roomClose').hidden))closePanel();};
   const movement=['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'];
   addEventListener('keydown',e=>{
+    if(mode==='aerial'){if(['KeyG','Escape','Enter'].includes(e.code))$('land').click();return;}
     if(e.ctrlKey||e.altKey||e.metaKey||e.target.tagName==='SELECT'&&e.code!=='Escape')return;
     if(fps.locked()&&(e.code==='Tab'||e.code==='Escape')){
       e.preventDefault();fps.release();return;
@@ -394,7 +405,7 @@ async function main(){
     const lastD=d,lastX=px;
     if(auto&&route.length){
       const dest=route[0],r=Math.hypot(dest.x-px,dest.d-d);
-      const amount=Math.min(1,dt*3.2/Math.max(r,.001));
+      const amount=Math.min(1,dt*(weather===0?6.8:3.2)/Math.max(r,.001));
       const next=travel(px,d,(dest.x-px)*amount,(dest.d-d)*amount,false,weather);
       px=next.x;d=next.d;
       if(Math.hypot(dest.x-px,dest.d-d)<.012)route.shift();
@@ -454,14 +465,14 @@ async function main(){
       if(revivals!==local.revivals){
         revivals=local.revivals;
         yaw=lookX=local.spawnYaw;pitch=lookY=local.spawnPitch;framing=false;
-        px=local.x;d=local.d;lift=0;cam.position.y=floorAt(px,d)+1.63;
+        px=local.x;d=local.d;lift=0;cam.position.y=floorAt(px,d,weather)+1.63;
       }
       const ease=Math.hypot(px-local.x,d-local.d)>3?1:1-Math.exp(-dt*34);
       px=lerp(px,local.x,ease);d=lerp(d,local.d,ease);
       moving=true;
     }else if(isWalk){
       if(mode==='game')step(dt);
-      dusk=lerp(dusk,clamp(d/LENGTH,0,1)*.25,1-Math.exp(-dt*2));
+      dusk=lerp(dusk,weather===0?.18:clamp(d/LENGTH,0,1)*.25,1-Math.exp(-dt*2));
     }else{
       moving=false;bob=0;
       if(phase==='watch'){
@@ -492,13 +503,13 @@ async function main(){
       world.boat.position.set(px,.058*Math.sin(t*1.51)+.026*Math.sin(t*2.33),-d);
       world.boat.rotation.set(.026*Math.cos(t*1.51),-yaw,.022*Math.sin(t*1.82),'YXZ');
     }
-    const height=sailing?1.46+world.boat.position.y:floorAt(px,d)+lift+1.63-(isWalk?0:.59);
+    const height=sailing?1.46+world.boat.position.y:floorAt(px,d,weather)+lift+1.63-(isWalk?0:.59);
     cam.position.y=lerp(cam.position.y,height+.039*Math.sin(walk*6.38)*bob,1-Math.exp(-dt*(isWalk?19:3.2)));
     cam.position.x=px+.023*Math.sin(walk*3.19)*bob;cam.position.z=-d;
 
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
-    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active,cam.position);
+    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active,cam.position,quality);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
     water(cam,t,dusk,updateMirror,quality);updateMirror=false;
   }
@@ -508,7 +519,22 @@ async function main(){
   let first=true;
   function frame(now){
     const dt=Math.min(.12,Math.max(.001,(now-prev)*.001));prev=now;
-    if(first||mode==='game'||mode==='camera'){
+    if(mode==='aerial'){
+      t+=dt;
+      const elevation=Math.max(333,395/cam.aspect)/Math.tan(cam.fov*Math.PI/360);
+      cam.position.set(0,elevation,250+elevation*.37);cam.lookAt(0,0,250);
+      air(t,dusk);world.update(t,dusk,false,false,cam.position,quality);
+      water(cam,t,dusk,updateMirror,quality);updateMirror=false;renderer.render(scene,cam);
+    }else if(first||mode==='game'||mode==='camera'){
+      if(weather===0&&mode==='game'&&quality!=='ultra'){
+        frameCost+=dt;
+        if(++frames===90){
+          const budget=matchMedia('(pointer: coarse)').matches?.033:.017;
+          const next=clamp(adaptive+(frameCost/frames>budget*1.25?-.1:frameCost/frames<budget*1.04?.05:0),.65,1);
+          frames=frameCost=0;
+          if(next!==adaptive){adaptive=next;resize();}
+        }
+      }
       update(dt);renderer.render(scene,cam);
       if(duel.active)duel.render(renderer,cam.aspect,dt,yaw,pitch);
       if(first){first=false;requestAnimationFrame(()=>{$('loading').style.opacity=0;$('loading').style.pointerEvents='none';setTimeout(()=>$('loading').hidden=true,430);});}
@@ -516,7 +542,7 @@ async function main(){
     requestAnimationFrame(frame);
   }
   const pref=readPref('scene.v2','sun');
-  selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):0);
+  selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):0,false);
   if(weather===0){
     px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;
     goal();
@@ -531,12 +557,12 @@ async function main(){
       px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=p.pitch;revivals=p.revivals;lift=0;
       sailing=framing=false;phase='walk';vx=vz=bob=dusk=0;
       setAuto(false);selectWeather(sky,false);msg('');
-      cam.position.y=floorAt(px,d)+1.63;
+      cam.position.y=floorAt(px,d,weather)+1.63;
     },
     restore(){
       ({px,d,yaw,pitch,phase,sailing,dusk,bob,framing,lookX,lookY}=solo);
       selectWeather(solo.weather,false);moving=false;lift=0;
-      cam.position.y=sailing?1.46:floorAt(px,d)+(phase==='walk'?1.63:1.04);
+      cam.position.y=sailing?1.46:floorAt(px,d,weather)+(phase==='walk'?1.63:1.04);
     }
   });
   frame(prev);

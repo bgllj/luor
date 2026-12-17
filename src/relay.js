@@ -6,7 +6,7 @@ const broker='wss://broker.emqx.io:8084/mqtt';
 // Neither the PeerJS identifier nor the public MQTT topic contains the invitation secret.
 export async function roomKeys(code){
   const source=await crypto.subtle.importKey('raw',encoder.encode(code),'PBKDF2',false,['deriveBits']);
-  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encoder.encode('luor/magic/v3'),
+  const bits=await crypto.subtle.deriveBits({name:'PBKDF2',salt:encoder.encode('luor/magic/v4'),
     iterations:120000,hash:'SHA-256'},source,512);
   const id=Array.from(new Uint8Array(bits,0,16),b=>b.toString(16).padStart(2,'0')).join('');
   const key=await crypto.subtle.importKey('raw',bits.slice(32),'AES-GCM',false,['encrypt','decrypt']);
@@ -30,7 +30,7 @@ export async function unseal(key,topic,packet){
 
 // Clean sessions, no retained packets or offline queue. Never replay stale movements.
 export function openRelay({id,key},host,onReady,onMessage){
-  const base='luor/v3/'+id;
+  const base='luor/v4/'+id;
   const sendTo=base+(host?'/state':'/input'),receive=base+(host?'/input':'/state');
   const client=connect(broker,{clean:true,keepalive:12,connectTimeout:6000,reconnectPeriod:2200,
     resubscribe:false,queueQoSZero:false,protocolVersion:4});

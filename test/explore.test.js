@@ -7,9 +7,9 @@ import {
 test('Every map point and boat launch is valid in its own weather',()=>{
   for(const weather of [0,1,2]){
     const points=destinations(weather);
-    assert.equal(new Set(points.map(a=>a.id)).size,weather===0?9:8);
+    assert.equal(new Set(points.map(a=>a.id)).size,weather===0?12:8);
     for(const {id,boat,x,d} of points){
-      assert.ok(boat?canSail(x,d,weather):canWalk(x,d),id);
+      assert.ok(boat?canSail(x,d,weather):canWalk(x,d,weather),id);
     }
     for(const dock of docks){
       assert.equal(viewpoint(dock.x,dock.end-.66),dock);
@@ -58,8 +58,8 @@ test('Long steps respect pier railings, land limits and the edge of the bay',()=
   assert.ok(edge.d<=limits.far&&edge.d>limits.far-.15);
 });
 
-test('Sunset and rain share the town, bridge and waterfront collision bounds',()=>{
-  for(const weather of [0,2]){
+test('Rain retains the town, bridge and waterfront collision bounds',()=>{
+  for(const weather of [2]){
     assert.equal(destinations(weather).at(-1).name,'石桥水道');
     assert.ok(!canSail(40,62,weather));
     assert.ok(canSail(51,105,weather));

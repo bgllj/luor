@@ -1,3 +1,4 @@
+import {campusHeight} from './campus.js';
 import * as T from 'three';
 import {chargeRatio} from './arena.js';
 
@@ -117,7 +118,7 @@ export function skyEffects(maps,lightMap){
     const q=chargeRatio(p.charge);
     sigil.update(time,local?0:q);
     if(sigil.root.visible){
-      sigil.root.position.set(p.x,1.44+p.lift+1.3,-p.d);
+      sigil.root.position.set(p.x,(p.campus?campusHeight(p.x,p.d):1.44)+p.lift+1.3,-p.d);
       sigil.root.rotation.set(p.pitch,-p.yaw,0,'YXZ');
       sigil.root.translateZ(-1.07);sigil.root.scale.setScalar(.45+1.18*q);
     }

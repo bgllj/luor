@@ -196,7 +196,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   $('copyLink').onclick=async()=>{
     const code=session.room;
     const url=new URL(location.href);
-    url.search='?v=magic3a';
+    url.search='?v=magic4';
     url.hash='room='+code;
     try{
       await navigator.clipboard.writeText(url.href);

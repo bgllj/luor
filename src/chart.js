@@ -1,7 +1,10 @@
+import {campusChart} from './campus-map.js';
 import {blocks,streets} from './town.js';
 import {hasTown,coast,trees,docks,destinations,shoals} from './explore';
 
 export function drawChart(el,weather,x,d,yaw,jump){
+  el.classList.toggle('campus',weather===0);
+  if(weather===0)return campusChart(el,x,d,yaw,jump);
   const bank=Array.from({length:160},(_,i)=>i-80).map(a=>a+','+coast(a).toFixed(1)).join(' ');
   const markers=destinations(weather);
   const shape=hasTown(weather)?

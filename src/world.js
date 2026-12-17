@@ -1,3 +1,4 @@
+import {buildCampus} from './campus-view.js';
 import * as T from 'three';
 import {weatherMaterial} from './weather';
 import {waterTown} from './village';
@@ -460,7 +461,10 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
   stoneTex.colorSpace=T.SRGBColorSpace;stoneTex.wrapS=stoneTex.wrapT=T.RepeatWrapping;
   const lightMap=halo(false),rock=coat(0x615864,{vertexColors:true,map:stoneTex,bumpMap:stoneTex,bumpScale:.17,shininess:11});
   weatherMaterial(rock,env);
-  const land=headlands(scene,env);
+  const mountains=new T.Group(),oldShore=new T.Group(),campus=new T.Group();
+  scene.add(mountains,oldShore,campus);
+  const land=headlands(mountains,env);
+  let showCampus;
   const coast=new T.Group(),sails=new T.Group(),town=new T.Group();
   scene.add(coast,sails,town);
   const islet=island(coast,lightMap,rock);
@@ -470,9 +474,10 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
   });
   const boats=[sailboat(sails,61,-86,1.03,-.25),sailboat(sails,135,-164,.77,.31),sailboat(sails,-12,-167,.59,.04)];
   const flock=birds(scene);
-  beach(scene,rock);
+  beach(oldShore,rock);
   const decks=docks.map(site=>pier(scene,wood,normal,lightMap,env,site));
-  const shore=buildShore(scene,env,{batch,tex,glow,lightMap,matte,wood,normal,stoneTex,pines,rock});
+  const shore=buildShore(oldShore,env,{batch,tex,glow,lightMap,matte,wood,normal,stoneTex,pines,rock});
+  scene.add(shore.boat);
   const village=waterTown(town,{batch,tex,glow,lightMap,matte,stoneTex,wood,env});
   const sun=new T.DirectionalLight(0xffbe73,3.5);
   const ambient=new T.HemisphereLight(0xffe6e3,0xe4af99,1.6);
@@ -498,14 +503,16 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
   });
   // Cache one sun shadow map. Refocus it only on entering or leaving the market.
   let shadowZone='';
-  function update(t,dusk,showStars,battle=false,position){
+  function update(t,dusk,showStars,battle=false,position,quality="high"){
     sun.intensity=5.45*(1-T.MathUtils.smoothstep(dusk,.15,.74));
     ambient.color.setHex(0xffdee2).lerp(new T.Color(0x918cce),dusk);
     ambient.groundColor.setHex(0xccc0cf).lerp(new T.Color(0x946a7d),dusk);
     ambient.intensity=1.29-dusk*.85;
     scene.fog.color.copy(dayFog).lerp(darkFog,dusk);
     const weather=env.weather.value;
-    town.visible=battle||hasTown(weather);coast.visible=!town.visible;sails.visible=false;
+    campus.visible=!weather;oldShore.visible=!!weather;
+    town.visible=!!weather&&(battle||hasTown(weather));coast.visible=!!weather&&!town.visible;sails.visible=!weather;
+    mountains.position.set(weather?0:position.x,0,weather?0:position.z);
     scene.fog.density=.00275;
     if(weather){
       const rain=weather===2,late=T.MathUtils.smoothstep(dusk,.09,1);
@@ -516,21 +523,34 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       ambient.color.setHex(rain?0xd9f4fc:0xd6e3ff).lerp(new T.Color(0x8496cb),late);
       ambient.groundColor.setHex(rain?0x829a98:0xb9c9e3).lerp(new T.Color(0x485178),late);
       ambient.intensity=(rain?2.12:2.24)-late*1.44;
-    }else sun.color.setHex(0xffbe73);
+    }else{
+      if(!showCampus)showCampus=buildCampus(campus,env,wood,rock);
+      showCampus(t,position,quality);
+      sun.color.setHex(0xffcf99);sun.intensity*=.72;
+      ambient.color.setHex(0xe1e6ff).lerp(new T.Color(0x8781b9),dusk);
+      ambient.groundColor.setHex(0xbeb0bd);ambient.intensity=1.82-1.28*dusk;
+      scene.fog.color.setHex(0xffc49f).lerp(darkFog,dusk);scene.fog.density=.00192;
+    }
     if(town.visible)village(t,dusk,weather===0,battle);
     const nearMarket=battle||(!weather&&position?.x<-9&&position.z<-51&&position.z>-105);
-    const zone=battle?'match':nearMarket?'market':'pier';
+    const cx=Math.round(position.x/20)*20,cz=Math.round(position.z/20)*20;
+    const zone=!weather?'campus:'+cx+':'+cz+':'+quality:battle?'match':nearMarket?'market':'pier';
     if(zone!==shadowZone){
       shadowZone=zone;
-      if(nearMarket){
+      if(!weather){
+        sun.target.position.set(cx,2,cz);
+        Object.assign(shadow.camera,{left:-59,right:59,top:41,bottom:-35,near:1,far:312});
+      }else if(nearMarket){
         sun.target.position.set(-37,2,-77);
         Object.assign(shadow.camera,{left:-32,right:32,top:17,bottom:-12,near:1,far:105});
       }else{
         sun.target.position.set(0,0,-24);
         Object.assign(shadow.camera,{left:-15,right:15,top:12,bottom:-12,near:10,far:96});
       }
-      sun.position.copy(sun.target.position).add(V(21,10,-54));
-      shadow.intensity=nearMarket?.78:1;
+      sun.position.copy(sun.target.position).add(weather?V(21,10,-54):V(44,53,-135));
+      shadow.intensity=!weather?.73:nearMarket?.78:1;
+      const res=!weather&&quality==='smooth'?1024:2048;
+      if(shadow.mapSize.x!==res){shadow.mapSize.set(res,res);shadow.map?.dispose();shadow.map=null;}
       shadow.camera.updateProjectionMatrix();
       renderer.shadowMap.needsUpdate=true;
     }

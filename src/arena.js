@@ -1,3 +1,5 @@
+import {starts,pads,plaza as quad,campusWalk,campusOrb,ceiling} from './campus.js';
+import {campusTurn} from './campus-nav.js';
 import {plaza,townStarts,townPads,battleWalk,stopsOrb} from './town.js';
 import {slide,floorAt,nextTurn} from './explore.js';
 
@@ -8,17 +10,17 @@ export const MAX_HP=120,CHARGE_TIME=1.25,CAST_THRESHOLD=.55,ASCEND=.22,MAX_HOLD=
 export const chargeRatio=t=>Math.max(0,Math.min(1,(t-ASCEND)/(CHARGE_TIME-ASCEND)));
 const TAG_RADIUS=.46;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
-const ground=p=>floorAt(p.x,p.d)+p.lift;
+const ground=p=>floorAt(p.x,p.d,p.campus?0:1)+p.lift;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 
-export function player(id,name){
-  const [x,d]=townStarts[id];
-  return {id,name,x,d,town:true,yaw:Math.atan2(plaza.x-x,plaza.d-d),pitch:-.032,score:0,shield:0,cool:0,
+export function player(id,name,campus=false){
+  const [x,d]=(campus?starts:townStarts)[id],center=campus?quad:plaza;
+  return {id,name,x,d,campus,town:!campus,yaw:Math.atan2(center.x-x,center.d-d),pitch:-.032,score:0,shield:0,cool:0,
     hp:MAX_HP,damage:0,ack:0,ackMs:0,charge:0,autoCast:false,sealCD:0,beam:null,dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
 }
 
 export function start(players,weather){
-  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name)),orbs:[]};
+  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name,weather===0)),orbs:[]};
 }
 
 // Guests send controls only. The host simulates movement and all light orbs.
@@ -33,12 +35,12 @@ function respawn(p,players){
   const rivals=players.filter(other=>other!==p&&!other.dead);
   const nearest=point=>rivals.length?Math.min(...rivals.map(r=>distance(point,r))):19;
   // Stay within reach of the action, but avoid spawning beside another player.
-  const candidates=townPads.map(([x,d])=>({x,d}));
+  const candidates=(p.campus?pads:townPads).map(([x,d])=>({x,d}));
   function cost(q){
     const range=nearest(q);
     return Math.abs(range-19)+Math.max(0,10-range)*5+Math.max(0,8-distance(q,p));
   }
-  const best=candidates.filter(q=>battleWalk(q.x,q.d)).sort((a,b)=>cost(a)-cost(b))[0];
+  const best=candidates.filter(q=>(p.campus?campusWalk:battleWalk)(q.x,q.d)).sort((a,b)=>cost(a)-cost(b))[0];
   const target=rivals.sort((a,b)=>distance(a,best)-distance(b,best))[0];
   Object.assign(p,best,{shield:2,cool:0,ward:0,hp:MAX_HP,charge:0,autoCast:false,beam:null,dead:0,lift:0,rise:0,revivals:p.revivals+1});
   if(target){
@@ -65,13 +67,14 @@ function launch(state,p,flame){
 // The host traces the beam against the same cover as ordinary magic.
 // Sample the last unobstructed point so splash cannot pass through a wall.
 function castSeal(p,players,pending){
+  const blocked=p.campus?campusOrb:stopsOrb;
   const power=chargeRatio(p.charge),forward=Math.cos(p.pitch);
   const dx=forward*Math.sin(p.yaw),dd=forward*Math.cos(p.yaw),dy=Math.sin(p.pitch);
   const origin={x:p.x,d:p.d,y:ground(p)+1.63};
   let end=origin,absorbed=false;
   for(let i=1;i<=560;i++){
     const x=origin.x+dx*i*.125,d=origin.d+dd*i*.125,y=origin.y+dy*i*.125;
-    if(stopsOrb(x,d,y))break;
+    if(blocked(x,d,y))break;
     end={x,d,y};
     const hit=players.find(q=>q!==p&&!q.dead&&!q.shield&&
       Math.hypot(x-q.x,d-q.d,y-clamp(y,ground(q)+.43,ground(q)+1.48))<(q.ward?.88:.61));
@@ -88,7 +91,7 @@ function castSeal(p,players,pending){
     if(length>radius)continue;
     let clear=true;
     for(let r=.12;r<length;r+=.12){
-      if(stopsOrb(end.x+x*r/length,end.d+d*r/length,end.y+y*r/length)){clear=false;break;}
+      if(blocked(end.x+x*r/length,end.d+d*r/length,end.y+y*r/length)){clear=false;break;}
     }
     if(clear)pending.push({target:q,owner:p,amount:Math.round(36+39*power)});
   }
@@ -103,7 +106,7 @@ function move(p,input,dt){
   if(input){
     p.yaw=input.yaw;p.pitch=input.pitch;
     const step=(p.charge>ASCEND?4.3:input.run?8.8:5.4)*dt;
-    const next=slide(p.x,p.d,input.x*step,input.d*step,battleWalk);
+    const next=slide(p.x,p.d,input.x*step,input.d*step,p.campus?campusWalk:battleWalk);
     p.x=next.x;p.d=next.d;
     if(input.jump&&!p.lift)p.rise=7.8;
   }
@@ -141,6 +144,7 @@ function advance(state,inputs,dt){
     }
     if(p.charge>ASCEND)p.shield=0;
     move(p,cmd,dt);
+    if(p.campus)p.lift=Math.min(p.lift,ceiling(p.x,p.d));
     if(cmd?.ward&&!p.wardCD){
       p.ward=WARD_TIME;p.wardCD=WARD_CD;p.shield=0;
     }
@@ -163,7 +167,7 @@ function advance(state,inputs,dt){
     const owner=players.find(p=>p.id===orb.owner);
     if(!owner||(orb.life-=dt)<=0)return false;
     orb.x+=orb.vx*dt;orb.y+=orb.vy*dt;orb.d+=orb.vd*dt;
-    if(stopsOrb(orb.x,orb.d,orb.y))return false;
+    if((owner.campus?campusOrb:stopsOrb)(orb.x,orb.d,orb.y))return false;
     for(const {p,base} of targets){
       const radius=p.ward?.83:TAG_RADIUS;
       if(p===owner||Math.abs(p.x-orb.x)>radius||Math.abs(p.d-orb.d)>radius)continue;
@@ -213,7 +217,7 @@ export function practiceInput(bot,target,time){
   const dx=target.x-bot.x,dd=target.d-bot.d,r=distance(bot,target);
   const yaw=Math.atan2(dx,dd),pitch=Math.atan2(ground(target)-ground(bot)-.55,r);
   const t=ROUND-time;
-  const waypoint=nextTurn(bot,target);
+  const waypoint=(bot.campus?campusTurn:nextTurn)(bot,target);
   const heading=waypoint?Math.atan2(waypoint.x-bot.x,waypoint.d-bot.d):yaw;
   const sway=.085*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
   const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;

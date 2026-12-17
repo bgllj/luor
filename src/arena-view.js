@@ -1,3 +1,4 @@
+import {campusRadar} from './campus-map.js';
 import {glyphMaps,skyEffects} from './sigil.js';
 import {blocks,district,props} from './town.js';
 import * as T from 'three';
@@ -88,7 +89,7 @@ export function arenaView(scene,radar,lightMap){
     const local=state.players.find(p=>p.id===me);
     time+=dt;
     for(const e of effects.values())e.root.visible=false;
-    drawTown(ctx,local,yaw);
+    (local.campus?campusRadar:drawTown)(ctx,local,yaw);
     while(pool.length<state.orbs.length){
       const sprite=lightOrb(lightMap);
       pool.push(sprite);root.add(sprite.group);

@@ -5,7 +5,7 @@ import {roomKeys,openRelay} from './relay.js';
 
 const Peer=PeerJS.Peer||PeerJS;
 const createPeer=id=>new Peer(id,{secure:true,debug:0});
-const prefix='luor-magic-v3-';
+const prefix='luor-magic-v4-';
 function randomId(){
   return Array.from(crypto.getRandomValues(new Uint8Array(10)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
 }

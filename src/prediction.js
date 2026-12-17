@@ -1,3 +1,4 @@
+import {campusWalk,campusOrb} from './campus.js';
 import {controls,preview,ROUND} from './arena.js';
 import {battleWalk,stopsOrb} from './town.js';
 
@@ -68,6 +69,7 @@ export function prediction(){
     if(Math.abs(errorY)>1.5)errorY=0;
   }
   function sample(now){
+    const free=local.campus?campusWalk:battleWalk,blocked=local.campus?campusOrb:stopsOrb;
     const dt=Math.max(0,(now-shownAt)/1000);
     shownAt=now;
     advance(Math.min(now,arrival+450));
@@ -75,7 +77,7 @@ export function prediction(){
     errorX*=ease;errorD*=ease;errorY*=ease;
     if(!local.lift&&Math.abs(errorY)<.001)errorY=0;
     const self={...local,lift:limit(local.lift+errorY,0,3.6)};
-    if(battleWalk(self.x+errorX,self.d+errorD)){
+    if(free(self.x+errorX,self.d+errorD)){
       self.x+=errorX;self.d+=errorD;
     }
     // Bridge gaps between packets, but never keep running a remote player
@@ -88,7 +90,7 @@ export function prediction(){
       if(!prev||prev.dead||p.dead||prev.revivals!==p.revivals||span<.01||span>.3)return p;
       const t=Math.min(1.5,age/span),x=p.x+(p.x-prev.x)*t,d=p.d+(p.d-prev.d)*t;
       const other={...p,lift:limit(p.lift+p.rise*age,0,3.6)};
-      if(battleWalk(x,d)&&Math.hypot(x-p.x,d-p.d)<=age*9){
+      if(free(x,d)&&Math.hypot(x-p.x,d-p.d)<=age*9){
         other.x=x;other.d=d;
       }
       return other;
@@ -97,7 +99,9 @@ export function prediction(){
     for(const o of state.orbs){
       if(o.owner===me||age>=o.life)continue;
       const x=o.x+o.vx*age,d=o.d+o.vd*age,y=o.y+o.vy*age;
-      if(!stopsOrb(x,d,y))orbs.push({...o,x,d,y,life:o.life-age});
+      let clear=true;
+      for(let t=0;t<age;t+=.004)if(blocked(o.x+o.vx*t,o.d+o.vd*t,o.y+o.vy*t)){clear=false;break;}
+      if(clear&&!blocked(x,d,y))orbs.push({...o,x,d,y,life:o.life-age});
     }
     return {...state,players,orbs};
   }

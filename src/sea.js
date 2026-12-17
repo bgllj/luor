@@ -236,6 +236,11 @@ export function ocean(scene, cloudMap, renderer,climate) {
           sea=mix(sea,vec3(.98,.55,.32),.12*exp(-abs(dir.y)*18.)*(1.-night));
 
         }else sea=mix(sea,mix(deep,land,weather>1.5?.94:.79),alpha*.95);
+        if(weather<.5){
+          float edge=min(340.-abs(world.x),250.-abs(world.z-250.));
+          float foam=1.-smoothstep(.25,1.85,abs(edge+5.45+.54*sin(time*1.5+world.x*.5)+w2.x*1.45));
+          sea=mix(sea,vec3(.98,.88,.73),foam*(.41+w3.x*.39));
+        }
         sea=mix(sea,c*.87,smoothstep(155.,1250.,dist)*.48);
         gl_FragColor=vec4(sea,1.);
       }
@@ -255,6 +260,10 @@ export function ocean(scene, cloudMap, renderer,climate) {
     const el=.112-dusk*.186;
     shared.time.value=t; shared.dusk.value=dusk;
     shared.sun.value.set(Math.sin(SUN_AZ)*Math.cos(el),Math.sin(el),-Math.cos(SUN_AZ)*Math.cos(el));
+    const campus=climate.weather.value===0;
+    const inland=campus&&camera.position.y<12&&camera.position.z>52&&camera.position.z<452&&Math.abs(camera.position.x)<292;
+    const interval=quality==='smooth'?.083:.033;
+    if(campus&&last>=0&&t-last<(inland?interval:interval*.5)&&quality!=='ultra')return;
     if(refresh || last<0 || t-last>.14 || Math.abs(dusk-lastDusk)>.02){
       last=t; lastDusk=dusk;
       reflected.position.copy(camera.position); reflected.position.y*=-1;

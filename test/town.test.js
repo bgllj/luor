@@ -5,7 +5,7 @@ import {routeHome,floorAt,canWalk,canSail,travel} from '../src/explore.js';
 import {start,tick,practiceInput,ROUND} from '../src/arena.js';
 
 function match(){
-  const state=start(townStarts.map((_,id)=>({name:String(id),id})),0);
+  const state=start(townStarts.map((_,id)=>({name:String(id),id})),2);
   state.time=ROUND;
   return state;
 }
@@ -13,28 +13,28 @@ function match(){
 test('All town spawn points have a continuous walking route back to shore',()=>{
   for(const [x,d] of [...townPads,[-38,47],[0,99],[18,99],[51,105],[81,111]]){
     let pos={x,d};
-    assert.ok(canWalk(x,d,0));
+    assert.ok(canWalk(x,d));
     const route=routeHome(x,d);
     assert.ok(route?.length);
     for(const next of route){
-      pos=travel(pos.x,pos.d,next.x-pos.x,next.d-pos.d,false,0);
+      pos=travel(pos.x,pos.d,next.x-pos.x,next.d-pos.d,false,undefined);
       assert.ok(Math.hypot(pos.x-next.x,pos.d-next.d)<.012);
     }
     assert.ok(Math.hypot(pos.x,pos.d)<.012);
   }
 });
 
-test('Streets block boats, west crossing is sunset only, arch has a raised walkable deck',()=>{
-  assert.ok(!canSail(-37,76,0));
-  for(const r of blocks)assert.ok(!canWalk(r.x,r.d,0));
-  for(const weather of [0,1,2]){
+test('Streets block boats, west crossing is closed in non-campus weather, arch has a raised walkable deck',()=>{
+  assert.ok(!canSail(-31,62,2));
+  for(const r of blocks)assert.ok(!canWalk(r.x,r.d));
+  for(const weather of [1,2]){
     const stop=travel(-38,39,0,36,false,weather);
-    assert.ok(weather===0?stop.d>74:stop.d<=40);
+    assert.ok(stop.d<=40);
   }
   const c=Math.cos(bridge.yaw),s=Math.sin(bridge.yaw);
   for(let u=-34;u<=34;u+=.25){
     const x=51+u*c,d=105+u*s;
-    assert.ok(canWalk(x,d,0));
+    assert.ok(canWalk(x,d));
     assert.ok(floorAt(x,d)>=1.5);
   }
   assert.equal(floorAt(51,105),9.6);
@@ -65,8 +65,8 @@ test('Practice traveller can take a side alley around a shop',()=>{
   assert.ok(bot.x<-58);
 });
 
-test('Both town exits block sprint jumps in every weather but remain open in exploration',()=>{
-  for(const weather of [0,1,2]){
+test('Both town exits block sprint jumps in rain and snow but remain open in exploration',()=>{
+  for(const weather of [1,2]){
     const state=start(match().players,weather);
     state.time=ROUND;
     assert.ok(state.players.every(p=>battleWalk(p.x,p.d)));
@@ -79,8 +79,8 @@ test('Both town exits block sprint jumps in every weather but remain open in exp
         assert.ok(battleWalk(p.x,p.d));
       }
       assert.ok(Math.hypot(p.x-x,p.d-d)>1.5);
-      const outside=travel(x,d,dx*6,dd*6,false,0);
-      assert.ok(!battleWalk(outside.x,outside.d)&&canWalk(outside.x,outside.d,0));
+      const outside=travel(x,d,dx*6,dd*6,false,undefined);
+      assert.ok(!battleWalk(outside.x,outside.d)&&canWalk(outside.x,outside.d));
       assert.ok(stopsOrb(outside.x,outside.d,3));
     }
   }

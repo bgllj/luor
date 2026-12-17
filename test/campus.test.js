@@ -23,3 +23,39 @@ test('All pads clear, water and solid walls block, main halls and bridges pass',
   assert.ok(campusWalk(0,-465)&&campusOrb(0,-465,10));
   assert.equal(buildings.filter(o=>o.kind==='dorm').length,24);
 });
+import {start,player,ROUND,tick,practiceInput} from '../src/arena.js';
+import {prediction} from '../src/prediction.js';
+import {canWalk,routeHome,travel} from '../src/explore.js';
+const match=()=>({...start(starts.map((_,i)=>player(i,'同学'+i)),0),time:ROUND});
+test('Campus host and 600ms delayed member agree after sprint into real cover and release',()=>{
+  const host=match(),guest=prediction();
+  assert.deepEqual(host.players.map(p=>[p.x,p.d]),starts);
+  const p=host.players[1];Object.assign(p,{x:0,d:-402});
+  const packets=[structuredClone(host)];guest.receive(packets[0],1,0);
+  for(let i=0;i<50;i++){
+    const cmd={x:0,d:i<30?1:0,yaw:0,pitch:0,run:true,seq:i+1};
+    guest.sent(cmd,i*100);tick(host,new Map([[1,cmd]]),.1);Object.assign(p,{ack:i+1,ackMs:100});packets.push(structuredClone(host));
+    for(let j=1;j<=5;j++){
+      const t=i*100+j*20;if(j===5)guest.receive(packets[Math.max(0,i-5)],1,t);
+      const q=guest.sample(t).players[1];assert.ok(campusWalk(q.x,q.d));
+      if(t===20)assert.ok(q.d>-402);
+      if(t===5000)assert.ok(Math.abs(q.d-p.d)<.01&&q.d<-384);
+    }
+  }
+  assert.ok(guest.delay>=600);
+});
+test('Auto-walk reaches boardwalk via canal from the west gate',()=>{
+  let p=places[0];for(const q of routeHome(p.x,p.d,0)){
+    p=travel(p.x,p.d,q.x-p.x,q.d-p.d,false,0);assert.ok(Math.hypot(p.x-q.x,p.d-q.d)<.02);
+  }
+  assert.equal(Math.round(p.d),0);assert.ok(canWalk(0,51,0)&&!canWalk(0,52,0));
+});
+test('Campus bot routes around the fountain and respawning players stay on land',()=>{
+  const game=match(),[hero,bot]=game.players;
+  Object.assign(bot,{x:0,d:-405});Object.assign(hero,{x:0,d:-359});
+  for(let i=0;i<260;i++){
+    tick(game,new Map([[1,{...practiceInput(bot,hero,game.time),fire:false,hold:false,flame:false}]]),.05);
+    assert.ok(campusWalk(bot.x,bot.d));
+  }
+  assert.ok(bot.d>-378);bot.dead=.01;tick(game,new Map(),.05);assert.ok(bot.revivals&&campusWalk(bot.x,bot.d));
+});
