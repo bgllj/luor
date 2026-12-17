@@ -1,3 +1,4 @@
+import {lanes,pool} from './west-axis.js';
 import {roads,paving,buildings,trees,items,lakes,channel,bridges,area,places} from './campus.js';
 let layer;
 function paint(ctx){
@@ -8,6 +9,12 @@ function paint(ctx){
   for(const r of paving)rect(r,r.type==='track'?'#c16c54':'#ccbf98');
   rect({x:221,d:-400,w:105,h:68},'#5a8a61');
   for(const r of roads)rect(r,'#eadbb8');
+  ctx.strokeStyle='#eadbb8';ctx.lineJoin='round';
+  for(const {points,width} of lanes){
+    ctx.beginPath();ctx.lineWidth=width;ctx.moveTo(...points[0]);
+    for(const point of points.slice(1))ctx.lineTo(...point);
+    ctx.stroke();
+  }
   ctx.fillStyle='#38798c';
   for(const {x,d,w,h} of lakes){ctx.beginPath();ctx.ellipse(x,d,w/2,h/2,0,0,7);ctx.fill();}
   for(let x=-273;x<273;x+=2)ctx.fillRect(x,channel(x)-5,2.2,10);
@@ -17,7 +24,8 @@ function paint(ctx){
     rect(r,r.kind==='dorm'?'#a6604c':r.kind==='glass'?'#384f69':'#795248');
     if(r.open)rect({...r,w:6},'#e6c995');
   }
-  for(const r of items)rect(r,'#604b47');
+  for(const r of items)if(!r.round)rect(r,'#604b47');
+  ctx.fillStyle='#376880';ctx.beginPath();ctx.arc(pool.x,pool.d,pool.r,0,Math.PI*2);ctx.fill();
   for(const x of [-38,0,38])ctx.fillStyle='#efd29f',ctx.fillRect(x-2,0,4,x?40:51);
 }
 export function campusMap(){
@@ -34,7 +42,7 @@ export function campusRadar(ctx,p,yaw){
 export function campusChart(el,x,d,yaw,jump){
   el.replaceChildren();const map=document.createElement('canvas');map.width=2160;map.height=1800;
   map.getContext('2d').drawImage(campusMap(),0,0);el.append(map);
-  const labels={gate:[0,-469],hall:[0,-282],school:[-65,-223],library:[-86,-389],garden:[18,-150],lake:[149,-292],art:[-254,-379],field:[227,-410],cafe:[242,-344],pier:[0,44],hill:[-164,-50],dorm:[229,-191]};
+  const labels={avenue:[4,-379],gate:[0,-469],hall:[0,-282],school:[-65,-223],library:[-109,-390],garden:[18,-150],lake:[149,-292],art:[-254,-379],field:[227,-410],cafe:[242,-344],pier:[0,44],hill:[-164,-50],dorm:[229,-191]};
   const put=(b,X,D)=>{b.style.left=(360+X)/7.2+'%';b.style.top=(80-D)/6+'%';el.append(b);};
   for(const loc of places){
     const b=document.createElement('button');b.className='place';b.dataset.place=loc.id;b.textContent=loc.name;

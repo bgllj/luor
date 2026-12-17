@@ -59,3 +59,17 @@ test('Campus bot routes around the fountain and respawning players stay on land'
   }
   assert.ok(bot.d>-378);bot.dead=.01;tick(game,new Map(),.05);assert.ok(bot.revivals&&campusWalk(bot.x,bot.d));
 });
+
+test('West entrance: three unobstructed passages, solid piers and walkable fountain apron',()=>{
+  for(const x of [-14,0,14]){
+    const p=travel(x,-475,0,18,false,0);
+    assert.ok(Math.abs(p.d+457)<.01);
+    for(let d=-469;d<=-461;d+=.25)assert.ok(!campusOrb(x,d,3));
+  }
+  for(const x of [-9.4,9.4])assert.ok(!campusWalk(x,-467)&&campusOrb(x,-467,4));
+  assert.ok(!campusWalk(0,-387)&&campusOrb(0,-387,1.7)&&!campusOrb(0,-387,3));
+  for(let i=0;i<64;i++){
+    const a=i*Math.PI/32;
+    assert.ok(campusWalk(9.3*Math.cos(a),-379+9.3*Math.sin(a)));
+  }
+});

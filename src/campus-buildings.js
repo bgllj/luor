@@ -1,3 +1,4 @@
+import {academyFacade} from './west-entrance.js';
 import * as T from 'three';
 import {buildings,items,deck,offset} from './campus.js';
 const {sin,cos,PI,min,max,floor}=Math;
@@ -14,8 +15,9 @@ export function architecture(lib){
   const {box,ao,stone,steel,light,glass,rand}=lib;
   for(const r of buildings){
     const {kind:k,w,h,a,x,d,step:S,open,height:H}=r;
+    const classic=k==='wing'||k==='hall'&&open;
     const dorm=k==='dorm'||k==='home',wall=k==='glass',arena=k==='gym',studio=k==='art',hall=k==='hall'||k==='wing';
-    const col=wall?0x525b66:studio?0xbb6547:arena?0xb4bbb9:hall?0xd2ab84:dorm?(x>0?0xc98568:0xbb705a):0xe0cdb1;
+    const col=classic?0xead5ad:wall?0x525b66:studio?0xbb6547:arena?0xb4bbb9:hall?0xd2ab84:dorm?(x>0?0xc98568:0xbb705a):0xe0cdb1;
     function b(u,y,v,W,H,D,c=col,m=stone,range=0){const [X,Z]=offset(r,u,v);box(m,c,X,y,Z,W,H,D,a,range);}
     const base=open?6:0;
     ao(x,d,w*1.68,h*1.78,a);b(0,(H+base)/2,0,w,H-base,h);
@@ -32,6 +34,7 @@ export function architecture(lib){
       }
       b(0,.043,0,14,.1,h,0xc9bba9);b(0,5.97,0,14,.07,h,ivory);
     }
+    if(classic){academyFacade(lib,r);continue;}
     // Horizontal slab reveals, shaded side returns and independently framed window bays.
     for(let f=0;f<r.floors;f++){
       const y=f*S+(open&&f>0?2:0),ht=open&&f===0?6:S;
@@ -75,7 +78,6 @@ export function architecture(lib){
       for(let j=0;j<5;j++)b(s*w*.22,H+.9,-.74+j*.04,3.86,.09,.15,ink,steel,94);
     }
     if(arena||studio)for(let j=-5;j<=5;j++)b(j*w/11,H+.56+(25-j*j)*.11,0,w/11+.04,.62,h+2.2,arena?0x899fa6:0x9c4e39);
-    if(k==='wing')continue;
     if(k==='shop'){
       for(let j=-3;j<=3;j++){
         const u=j*10.6;b(u,3.38,-h/2-1.16,10.49,.27,2.6,j%2?0x21645e:tile);
@@ -95,25 +97,18 @@ export function architecture(lib){
     }
     const [X,D]=offset(r,0,-h/2-depth-.03);
     sign(lib,r.name,X,Y+.62,D,min(8,span*1.65),1.22,a,hall?'#803d2d':'#253e4d');
-    if(k==='hall'&&open){
-      b(0,H+1,0,16,2,11,ivory);b(0,H+2.28,0,19,.6,13,ink);
-      for(const s of [-1,1])b(s*9,H*.54,-h/2-.66,1.45,H*.97,1.3,ivory);
-      sign(lib,'暮 光 学 园',x,H-2,d-h/2-1,15,3.25,0,'#864b35');
-    }
+
   }
 }
 export function furniture(lib){
-  const {box,ball,pole,wheel,stone,steel,glass,light,boards,ao,mesh,rand}=lib;
-  const jets=[];
-  for(const {kind:k,x,d,w,h,height:H} of items){
+  const {box,ball,pole,wheel,stone,steel,glass,light,boards,ao,rand}=lib;
+
+  for(const {kind:k,x,d,w,h,height:H,west} of items){
+    if(west)continue;
     const b=(u,y,v,W,Y,D,c,m=stone,a=0)=>box(m,c,x+u,y,d+v,W,Y,D,a);
     const p=(u,y,v,W,Y,c)=>pole(steel,c,x+u,y,d+v,W,Y,W);
     ao(x,d,w+2.5,h+2);
     switch(k){
-    case 'gate':
-      b(0,H/2,0,w,H,h,ivory);b(0,5.8,-2.59,2.3,11,.4,tile);b(0,5.7,-2.82,.22,11,.09,0xffdb89,light);
-      b(0,.49,0,w+1,.98,h+.9,ink);break;
-    case 'lodge':b(0,2,0,w,4,h,0xd2af91);b(0,2,-2.57,w-.8,1.66,.17,ink,glass);b(0,4.2,0,w+1,.43,h+1,ink);break;
     case 'rail':case 'wall':{
       const side=h>w,L=max(w,h),n=Math.ceil(L/3);
       for(let j=0;j<=n;j++){
@@ -139,10 +134,6 @@ export function furniture(lib){
       for(let i=-5;i<=5;i++)b(10*i,2.66,2,.28,5.3,.32,ivory);b(0,5.48,0,w+3,.32,h+3,ivory);break;
     case 'spire':
       p(0,.55,0,4,1.1,ink);for(let i=0;i<8;i++)box(steel,0xc07039,x+1.2*cos(i*.785),5,d+1.2*sin(i*.785),.45,9,.65,i*.785,0,.26);break;
-    case 'fountain':
-      p(0,.3,0,10,.6,ivory);p(0,.62,0,9.4,.07,0x74adb7);p(0,1.4,0,1.5,2.8,ivory);
-      const jet=new T.InstancedMesh(new T.SphereGeometry(.084,5,4),new T.MeshBasicMaterial({color:0xffe3ac}),48);
-      jet.position.set(x,deck,-d);jet.boundingSphere=new T.Sphere(new T.Vector3(),8);lib.root.add(jet);jets.push(jet);break;
     case 'car':b(0,.58,0,w,.75,h,ink);b(0,1.1,0,w-.3,.61,h-1.66,0x546c7c,glass);b(0,1.46,0,w-.35,.08,h-1.68,ink);break;
     case 'bike':case 'scooter':
       for(const s of [-1,1])wheel(steel,0x272632,x,.39,d+s*.54,.68,.68,.68,PI/2,75);
@@ -153,19 +144,12 @@ export function furniture(lib){
     default:b(0,H/2,0,w,H,h,k==='vend'?tile:ink);b(0,H*.68,-h/2,w*.9,H*.49,.1,0x85a9ad,glass);
     }
   }
-  box(stone,0x873e2e,0,9.95,-465,37,3.4,4.9);box(stone,0xe2c09e,0,11.87,-465,41,.52,6.3);
-  box(steel,bronze,0,8.36,-465,38,.39,5.6);box(light,0xffdd91,0,8.12,-467.5,35,.083,.18);
-  sign(lib,'暮  光  学  园',0,10,-467.52,15,2.96,0,'#873e2e');sign(lib,'暮  光  学  园',0,10,-462.48,15,2.96,PI,'#873e2e');
   for(const s of [-1,1])box(stone,ivory,221+s*52.5,2.48,-400,.16,.16,7.45);
   const dust=new T.BufferGeometry(),pts=new Float32Array(200*3);
   dust.setAttribute('position',new T.BufferAttribute(pts,3));
   const falling=new T.Points(dust,new T.PointsMaterial({color:0xffc574,size:.07}));falling.frustumCulled=false;lib.root.add(falling);
   return (t,pos)=>{
-    for(const jet of jets){
-      const matrix=new T.Matrix4();
-      for(let i=0;i<48;i++){const a=i*2.4,u=(a+t*.8)%1;jet.setMatrixAt(i,matrix.makeTranslation(4*u*cos(a),2.8+5*u-7*u*u,4*u*sin(a)));}
-      jet.instanceMatrix.needsUpdate=true;
-    }
+
     for(let i=0;i<200;i++){pts[3*i]=pos.x+sin(i*34)*22+sin(t+i);pts[3*i+1]=deck+8-(t*.83+i*53.51)%8;pts[3*i+2]=pos.z+cos(i*4.3)*22;}
     dust.attributes.position.needsUpdate=true;
   };

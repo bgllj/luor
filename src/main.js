@@ -1,4 +1,5 @@
-import {gate as townStart} from './campus.js';
+import {college} from './west-axis.js';
+import {gate as campusStart} from './campus.js';
 import * as T from 'three';
 import {ocean,SUN_AZ} from './sea';
 import {createWorld,LENGTH} from './world';
@@ -25,7 +26,7 @@ async function main(){
   const env=climate(),water=ocean(scene,sky,renderer,env),world=createWorld(scene,wood,norm,stone,renderer,env);
   const air=precipitation(scene,env,renderer);
   const seasons=[
-    ['sun','暮光学园','坐下看日落','再看一次日落','看夕阳映在学园外的海面上'],
+    ['sun',college,'坐下看日落','再看一次日落','看夕阳映在校园外的海面上'],
     ['snow','雪落海湾','坐下看雪','再看一次飘雪','看雪落在灯塔和海湾上'],
     ['rain','烟雨江南','坐下听雨','再听一场雨','听雨落在江南的屋檐和水面上']
   ];
@@ -48,7 +49,7 @@ async function main(){
   function selectWeather(index,persist=true){
     if(persist&&index!==weather&&!duel?.active&&!sailing&&phase==='walk'&&(index===0||weather===0)){
       setAuto(false);vx=vz=0;
-      if(index===0){px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;}
+      if(index===0){px=campusStart.x;d=campusStart.d;yaw=lookX=campusStart.yaw;pitch=lookY=campusStart.pitch;}
       else{px=d=0;yaw=lookX=.115;pitch=lookY=-.073;}
       cam.position.y=HEIGHT+1.63;
     }
@@ -65,7 +66,7 @@ async function main(){
     document.body.dataset.weather=id;
     $('sceneName').textContent=name;
     $('guideTitle').textContent=name;
-    $('guideBody').textContent=index===0?'从西大门沿林荫大道进入行政楼，穿过教学区和后山到海边。G 打开地图，可直达湖边、球场或观景台。': '在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
+    $('guideBody').textContent=index===0?'从西大门沿银杏大道绕过叠水喷泉，走到行政楼，穿过教学区和后山到海边。G 打开地图，可直达湖边、球场或观景台。': '在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
     if(persist)savePref('scene.v2',id);
     sound.weather(index);updateMirror=true;goal();reveal();
@@ -203,7 +204,7 @@ async function main(){
   function restart(){
     sailing=false;cam.position.y=HEIGHT+1.63;
     phase='walk';watchProgress=dusk=walk=vx=vz=bob=d=px=count=0;pitch=lookY=-.073;yaw=lookX=(cam.aspect<.62?.145:.115);
-    if(!weather){px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;}
+    if(!weather){px=campusStart.x;d=campusStart.d;yaw=lookX=campusStart.yaw;pitch=lookY=campusStart.pitch;}
     framing=false;$('center').hidden=true;world.stars.forEach(s=>s.got=false);shooting.forEach(s=>s.visible=false);
     $('total').textContent='0 / 7';msg('');setMode('game');setAuto(false);updateMirror=true;
   }
@@ -546,7 +547,7 @@ async function main(){
   const pref=readPref('scene.v2','sun');
   selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):0,false);
   if(weather===0){
-    px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;
+    px=campusStart.x;d=campusStart.d;yaw=lookX=campusStart.yaw;pitch=lookY=campusStart.pitch;
     goal();
   }
   duel=battle({

@@ -1,3 +1,4 @@
+import {buildEntrance} from './west-entrance.js';
 import * as T from 'three';
 import {roads,paving,buildings,trees,items,deck,campusHeight,wet,bridges,offset,contains} from './campus.js';
 import {architecture,furniture} from './campus-buildings.js';
@@ -121,7 +122,7 @@ export function buildCampus(root,env,wood,rock){
     if(Math.abs(x)>15&&Math.abs(d+320)>18)continue;
     box(stone,0x978574,x,.031,d,2.99,.012,.032,0,78);box(stone,0x978574,x-1.49,.031,d+1.5,.032,.012,3,0,78);
   }
-  for(const x of [-221,-78,-20,20,81,119,192])for(const s of [-1,1])for(let j=-4;j<=4;j++)box(stone,0xf3eada,x+j*.92,.072,-344+s*7,.53,.015,3.7,0,125);
+  for(const x of [-221,-78,-14.4,14.4,81,119,192])for(const s of [-1,1])for(let j=-4;j<=4;j++)box(stone,0xf3eada,x+j*.92,.072,-344+s*7,.53,.015,3.7,0,125);
   for(const x of [-80,-39,9,43,78,145,202])pole(steel,0x494757,x,.069,-342,.72,.02,.72,0,75);
   for(const x of [-38,0,38])box(boards,0xb98963,x,-.145,1.8,3.3,.29,5.5);
   for(const r of bridges)box(boards,0xce9969,r.x,-.12,r.d,r.w,.38,r.h);
@@ -146,7 +147,8 @@ export function buildCampus(root,env,wood,rock){
   leaves.onBeforeCompile=s=>{s.uniforms.elapsed=env.elapsed;s.vertexShader='uniform float elapsed;\n'+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
     transformed.x+=.037*sin(elapsed*1.8+instanceMatrix[3].x+position.y*1.8)*(.6+position.y);`);};
   const card=new T.PlaneGeometry();
-  for(const {x,d,height:H,kind} of trees){
+  for(const {x,d,height:H,kind,avenue} of trees){
+    if(avenue)continue;
     const z=campusHeight(x,d)-deck,col=kind==='pink'?0xffb6b6:kind==='gold'?0xe8b63a:rand()<.5?0x658443:0x426846;
     ao(x,d,6.5,5,0,z+.092);pole(stone,0x684637,x,z+H*.32,d,.42,H*.64,.42);
     for(let i=0;i<3;i++){
@@ -164,6 +166,7 @@ export function buildCampus(root,env,wood,rock){
     if(abs(x)<52&&d>0)continue;
     const size=.3+rand()**2*3.8;ball(stone,0x746560,x,-1.48,d,size*1.5,size,size*1.2,rand()*PI,185);
   }
+  const updateWest=buildEntrance({...lib,flat,asphalt,env});
   for(const {geo,mat,i,j,size,range,list} of parts.values()){
     const b=new T.InstancedMesh(geo,mat,list.length);
     list.forEach(([matrix,col],index)=>{b.setMatrixAt(index,matrix);b.setColorAt(index,col);});
@@ -175,6 +178,6 @@ export function buildCampus(root,env,wood,rock){
   return (t,pos,quality)=>{
     const density=quality==='smooth'?.53:quality==='ultra'?1.55:1;
     for(const {b,x,d,range} of batches)b.visible=hypot(pos.x-x,pos.z+d,pos.y)<range*density+60;
-    animate(t,pos);
+    animate(t,pos);updateWest(t,pos,quality);
   };
 }

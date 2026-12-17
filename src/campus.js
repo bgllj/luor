@@ -1,18 +1,19 @@
+import {entrance,avenueTrees} from './west-axis.js';
 // Metres, looking through the west gate: +x is south/right, +d is east/up, z = -d.
 // No renderer / local settings / wall clock here: hosts, predictors and maps share this file.
 const {sin,cos,hypot,abs,max,min,round,floor}=Math;
 export const deck=1.44;
 export const area={x:0,d:-250,w:680,h:500};
-export const gate={id:'gate',x:0,d:-488,yaw:0,pitch:.092,name:'西大门'};
+export const gate={id:'gate',x:4.2,d:-492,yaw:-.145,pitch:.154,name:'西大门'};
 export const plaza={x:0,d:-321};
 export const starts=[[0,-332],[0,-310],[-11,-321],[11,-321]];
 export const places=[gate,...[
-  ['hall','行政楼',-8,-325,.21,.2],['library','图书馆',-51,-431,-.35,.21],
+  ['hall','行政楼',-8,-325,.21,.2],['library','图书馆',-41,-413,-.77,.28],
   ['field','运动场',153,-432,.92,-.042],['lake','天鹅湖',143,-329,.43,.024],
   ['school','教学区',-61,-263,.86,.24],['dorm','宿舍区',249,-250,-.29,.12],
   ['art','艺术楼',-245,-420,-.32,.15],['garden','会议中心',-12,-203,.52,.15],
   ['hill','后山',-146,-26,2.83,-.08],['pier','观景台',0,50,.31,-.032],
-  ['cafe','商业街',219,-362,.15,.07]
+  ['cafe','商业街',219,-362,.15,.07],['avenue','银杏大道',0,-408,0,.068]
 ].map(([id,name,x,d,yaw,pitch])=>({id,name,x,d,yaw,pitch}))];
 export const roads=[],paving=[],buildings=[],trees=[],items=[],solids=[],bridges=[],lakes=[
   {x:151,d:-305,w:61,h:38},{x:169,d:-294,w:36,h:32},{x:135,d:-310,w:30,h:23},
@@ -25,6 +26,7 @@ const empty=[];
 export function nearby(x,d){return cells.get(key(x,d))||empty;}
 export function contains(r,x,d,pad=0){
   const u=x-r.x,v=d-r.d;
+  if(r.round)return u*u+v*v<(r.w/2+pad)**2;
   return abs(u*r.c+v*r.s)<r.w/2+pad&&abs(v*r.c-u*r.s)<r.h/2+pad;
 }
 function rect(x,d,w,h,a=0){return {x,d,w,h,a,c:cos(a),s:sin(a)};}
@@ -43,8 +45,8 @@ function path(x,d,X,D,w=9,type='road'){
   (type==='road'?roads:paving).push({...r,type});
 }
 function square(x,d,w,h,type='stone'){paving.push({...rect(x,d,w,h),type});}
-for(const [d,x,X] of [[-466,-309,317],[-344,-312,317],[-269,-275,-104],[-255,86,310],[-206,-285,312],[-92,-267,205],[-71,-250,150],[-29,-212,150]])path(x,d,X,d);
-for(const [x,d,D] of [[-313,-466,-270],[-221,-466,-71],[-179,-340,-95],[-78,-344,-29],[81,-344,-71],[192,-344,-207],[249,-255,-95],[317,-467,-205],[119,-466,-344],[-20,-457,-344],[20,-457,-344]])path(x,d,x,D);
+for(const [d,x,X] of [[-466,-309,-34],[-466,34,317],[-344,-312,317],[-269,-275,-104],[-255,86,310],[-206,-285,312],[-92,-267,205],[-71,-250,150],[-29,-212,150]])path(x,d,X,d);
+for(const [x,d,D] of [[-313,-466,-270],[-221,-466,-71],[-179,-340,-95],[-78,-344,-29],[81,-344,-71],[192,-344,-207],[249,-255,-95],[317,-467,-205],[119,-466,-344]])path(x,d,x,D);
 path(-313,-270,-285,-206);path(-285,-206,-251,-71);path(312,-206,205,-92);path(0,-343,0,-305,12,'stone');
 for(const x of [-78,81,-221,0]){
   const r=rect(x,-81.5,x===0?5:11,15);bridges.push(r);
@@ -55,24 +57,27 @@ path(-227,-311,-80,-311,5,'stone');path(-151,-338,-151,-267,4,'stone');
 path(-62,-249,66,-249,5,'stone');path(-53,-221,56,-221,4,'stone');
 for(const s of [-1,1]){
   path(s*18,-343,s*54,-309,6,'stone');path(s*54,-309,s*77,-310,5,'stone');
-  path(s*20,-405,s*60,-405,4,'stone');path(s*32,-206,s*32,-93,4,'stone');
+  path(s*8,-409,s*59,-409,3.6,'stone');path(s*15,-388,s*49,-388,3,'stone');path(s*32,-206,s*32,-93,4,'stone');
 }
-square(0,-472,105,48);square(0,-318,67,46);square(0,-399,28,78,'garden');
+square(0,-479,105,34);square(0,-318,67,46);
+for(const r of entrance){
+  const o=solid(r.kind,{...rect(r.x,r.d,r.w,r.h),round:r.round,west:true},r.height,r.base);
+  if(!r.base&&r.kind!=='weir')items.push(o);
+}
+for(const {x,d,kind,height} of avenueTrees){
+  const trunk=solid('tree',rect(x,d,.56,.56),height);
+  trees.push({...trunk,kind,height,avenue:true});
+}
 square(71,-387,84,70);square(-147,-306,81,43);square(0,-250,134,26);square(-39,-437,31,39,'parking');
 square(221,-400,184,92,'track');square(195,-456,112,17,'hoops');square(285,-456,51,17,'tennis');square(106,-374,17,41,'badminton');
 for(const [x,d,X,D] of [[-328,-13,328,-13],[-328,-488,328,-488],[-328,-488,-328,-13],[328,-488,328,-13]])path(x,d,X,D,5,'wood');
 for(const s of [-1,1]){
-  item('gate',s*15,-465,3.4,5.1,11.7);
-  item('lodge',s*26,-465,13,5,4.1);
   for(const [a,b] of [[34,211],[231,307]])item('wall',s*(a+b)/2,-465,b-a,.36,1.9);
-  item('flag',s*11,-440,.32,.32,12);
-  for(let i=0;i<3;i++) item('bed',s*9,-421+i*27,3.4,19,.56);
   item('bed',s*19,-318,6,3,.82);item('bed',s*26,-334,4,5,.8);
   item('bench',s*17,-311,3,.72,.95);
   item('rail',149+s*13,-327,23,.18,1.12);
 }
-solid('gateLintel',rect(0,-465,37,4.9),12,8.25);
-item('fountain',0,-379,10,10,.76);solid('jet',rect(0,-379,1.5,1.5),2.8);item('spire',-147,-306,4,4,10);
+item('spire',-147,-306,4,4,10);
 item('bus',-63,-475,10,2,3.2);item('board',28,-441,4,.5,2.6);item('vend',-29,-423,1.3,1,2.1);
 for(const x of [-48,-43,-38,-33])item('car',x,-448,2.1,4.6,1.5);
 for(let i=0;i<9;i++)item(i%3?'bike':'scooter',34+i*1.1,-416,.66,1.8,1.25);
@@ -110,8 +115,8 @@ block('行政楼','hall',0,-279,39,22,6,0,true);
 for(const s of [-1,1])block('','wing',s*38,-289,45,18,4,-s*.49);
 for(const [i,name] of ['B栋','C栋','D栋'].entries())block(name,'class',(i-1)*38,-229,21,35,5,0,true);
 block('图书馆','glass',-52,-380,33,49,6,0,true);
-block('实验楼','lab',-124,-364,72,21,5);block('招生处','hall',-61,-426,17,22,3);
-block('星空剧场','art',48,-369,32,29,3);block('文澄讲堂','class',50,-438,32,27,3);
+block('实验楼','lab',-124,-364,72,21,5);block('招生处','hall',-47,-429,22,24,3);
+block('星空剧场','art',47,-370,32,28,3);block('文澄讲堂','class',47,-433,28,29,3);
 block('体育馆','gym',89,-424,44,51,3);block('医务室','lab',301,-332,23,13,2);
 block('商业街','shop',240,-329,77,13,2);block('第一食堂','food',252,-289,73,38,3);
 block('会议中心','glass',0,-181,46,24,4,0,true);block('第二食堂','food',-6,-117,59,31,3);
@@ -152,24 +157,24 @@ export function ceiling(x,d){
 let seed=19281;
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
 function tree(x,d,kind){
+  if(abs(x)<35&&d< -345||abs(x)<16&&d> -332&&d< -288)return;
   if(abs(x)<4||wet(x,d,2)||nearby(x,d).some(o=>contains(o,x,d,2.8))||
     buildings.some(o=>contains(o,x,d,2.8))||roads.some(o=>contains(o,x,d,1.5))||
     paving.some(o=>contains(o,x,d,1))||places.some(p=>hypot(x-p.x,d-p.d)<4))return;
-  if(abs(x)<35&&d< -458)return;
+
   const height=5.6+rand()*5;
   const o=solid('tree',rect(x,d,.52,.52),height+campusHeight(x,d)-deck);
   trees.push({...o,height,kind});
 }
-for(let i=0;i<12;i++)for(const s of [-1,1]){
-  tree(s*13,-445+i*8,i%3?'gold':'pink');tree(s*27,-445+i*8,'green');
-}
+
 for(const r of roads)for(let k=-r.w/2+9;k<r.w/2-5;k+=12)for(const s of [-1,1]){
   const [x,d]=offset(r,k,s*7.4);
+  if(abs(x)<35&&d< -345)continue;
   if(k+r.w/2>14&&s===1&&round((k+r.w/2)/12)%3===0&&campusWalk(x,d)&&!roads.some(o=>contains(o,x,d,1))&&!paving.some(o=>contains(o,x,d,1)))item('lamp',x,d,.27,.27,5.5);
   else tree(x,d,rand()<.22?'gold':'green');
 }
 for(let i=0;i<1650;i++)tree(rand()*642-321,-rand()*451-20,['pink','gold','green','green','green'][floor(rand()*5)]);
-for(const [x,d] of [[33,-314],[-33,-314],[28,-443],[-28,-443],[129,-324],[186,-323],[-70,-258],[70,-258],[207,-360]]){
+for(const [x,d] of [[33,-314],[-33,-314],[29,-443],[-29,-443],[129,-324],[186,-323],[-70,-258],[70,-258],[207,-360]]){
   item('bench',x,d,2.8,.66,.9);item('bin',x+2.3,d,.7,.67,1.13);
 }
 export const pads=[...starts,...places.slice(0,10).map(p=>[p.x,p.d])];

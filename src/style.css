@@ -74,6 +74,7 @@ select{padding:6px 16px;border-radius:8px;background-color:#ffffff12}option{back
  .pill{height:42px;font-size:14px;padding:0 17px}.actions{gap:9px}#guide{padding:26px}
  #message{font-size:14px}#touchpad{width:92px;height:92px}
 }
+@media(max-width:415px){body[data-weather="sun"] #identity .sunset{display:none}body[data-weather="sun"] h1{font-size:clamp(15px,4.75vw,19px);letter-spacing:.06em;white-space:nowrap}}
 @media(max-width:365px){.sunset{display:none}}
 @media(max-height:520px){#watch{bottom:var(--y)}#message{bottom:28%}#touchpad{bottom:var(--y)}#hint{display:none}footer{justify-content:end}}
 
