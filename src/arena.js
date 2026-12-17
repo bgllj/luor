@@ -1,4 +1,5 @@
-import {travel,trees,camp,floorAt,canWalk,docks} from './explore.js';
+import {plaza,townStarts,townPads,blocks,inside} from './town.js';
+import {travel,trees,camp,floorAt,canWalk,docks,nextTurn} from './explore.js';
 
 export const LIMIT=4, ROUND=90, COOLDOWN=.44, SPEED=48;
 export const colors=['#ffca68','#66e4ed','#ff8ea4','#bda0ff'];
@@ -10,14 +11,16 @@ const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const ground=p=>floorAt(p.x,p.d)+p.lift;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 
-export function player(id,name){
-  const [x,d]=starts[id];
-  return {id,name,x,d,yaw:Math.atan2(-x,-4-d),pitch:-.032,score:0,shield:0,cool:0,
+export function player(id,name,weather){
+  const town=weather===0;
+  const [x,d]=(town?townStarts:starts)[id];
+  const focus=town?plaza:{x:0,d:-4};
+  return {id,name,x,d,town,yaw:Math.atan2(focus.x-x,focus.d-d),pitch:-.032,score:0,shield:0,cool:0,
     dead:0,lift:0,rise:0,shots:0,revivals:0};
 }
 
 export function start(players,weather){
-  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name)),orbs:[]};
+  return {status:'playing',weather,time:ROUND+3,players:players.map(p=>player(p.id,p.name,weather)),orbs:[]};
 }
 
 // Guests send controls only. The host simulates movement and all light orbs.
@@ -32,7 +35,7 @@ function respawn(p,players){
   const rivals=players.filter(other=>other!==p&&!other.dead);
   const nearest=point=>rivals.length?Math.min(...rivals.map(r=>distance(point,r))):19;
   // Stay within reach of the action, but avoid spawning beside another player.
-  const candidates=pads.map(([x,d])=>({x,d}));
+  const candidates=(p.town?[...townPads,...pads]:pads).map(([x,d])=>({x,d}));
   function cost(q){
     const range=nearest(q);
     return Math.abs(range-19)+Math.max(0,10-range)*5+Math.max(0,8-distance(q,p));
@@ -59,7 +62,8 @@ for(const t of trees){
     trunks.get(key).add(t);
   }
 }
-function blocked({x,d,y}){
+function blocked({x,d,y},weather){
+  if(weather===0&&d>50&&y<8&&blocks.some(r=>inside(x,d,r,.08)))return true;
   const base=floorAt(x,d);
   if(y<=Math.max(.07,base+.06))return true;
   if(Math.abs(d-camp.d-.13)<1.6&&y<5.25-1.3*Math.abs(x-camp.x-2.95)&&Math.abs(x-camp.x-2.95)<1.6)return true;
@@ -82,7 +86,7 @@ function move(p,input,dt){
   if(input){
     p.yaw=input.yaw;p.pitch=input.pitch;
     const step=(input.run?8.8:5.4)*dt;
-    const next=travel(p.x,p.d,input.x*step,input.d*step,false);
+    const next=travel(p.x,p.d,input.x*step,input.d*step,false,p.town?0:1);
     p.x=next.x;p.d=next.d;
     if(input.jump&&!p.lift)p.rise=7.8;
   }
@@ -110,7 +114,7 @@ function advance(state,inputs,dt){
     const owner=players.find(p=>p.id===orb.owner);
     if(!owner||(orb.life-=dt)<=0)return false;
     orb.x+=orb.vx*dt;orb.y+=orb.vy*dt;orb.d+=orb.vd*dt;
-    if(blocked(orb))return false;
+    if(blocked(orb,state.weather))return false;
     for(const {p,base} of targets){
       if(p===owner||Math.abs(p.x-orb.x)>TAG_RADIUS||Math.abs(p.d-orb.d)>TAG_RADIUS)continue;
       const vertical=orb.y-clamp(orb.y,base+.43,base+1.48);
@@ -148,7 +152,9 @@ export function practiceInput(bot,target,time){
   const pier=p=>docks.find(a=>p.d>=a.start&&Math.abs(p.x-a.x)<=3.1);
   const from=pier(bot),to=pier(target);
   let waypoint;
-  if(from!==to){
+  if(bot.town&&(bot.d>40||target.d>40)){
+    waypoint=nextTurn(bot,target);
+  }else if(from!==to){
     if(from)waypoint={x:from.x,d:-3};
     else if(to)waypoint=Math.abs(bot.x-to.x)>1?{x:to.x,d:-3}:target;
   }
@@ -156,5 +162,5 @@ export function practiceInput(bot,target,time){
   const sway=.085*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
   const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;
   return {x:Math.sin(heading)*speed+Math.cos(heading)*side,d:Math.cos(heading)*speed-Math.sin(heading)*side,
-    yaw:yaw+sway,pitch,fire:!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
+    yaw:yaw+sway,pitch,fire:!waypoint&&!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
 }

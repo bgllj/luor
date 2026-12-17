@@ -1,3 +1,4 @@
+import {blocks,streets,bridge,archHeight} from './town.js';
 import * as T from 'three';
 
 const PI=Math.PI;
@@ -71,13 +72,13 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     b.tube(plank,[V(x,y,z),V(x+.23,y+h*.25,z),V(x-.39,y+h*.57,z),V(x+.4,y+h*.78,z)],h*.035,8,6);
     for(let j=0;j<3;j++)b.add(new T.PlaneGeometry((.92+rand()*.35)*h,h),leaves,x+j*.38,y+(.49+.19*rand())*h,z+(j-1)*.4,[0,j*1.04,.084*(j-1)]);
   }
-  function village(x,z,angle,houses){
+  function village(x,z,angle,houses,market=false){
     const g=group(x,z,angle),b=batch(g);
     const extent=houses*9;
-    b.box(masonry,0,.12,-3,extent+6,2.1,11);
-    b.box(trim,0,1.12,2.37,extent+6,.19,.36);
+    if(!market)b.box(masonry,0,.12,-3,extent+6,2.1,11);
+    if(!market)b.box(trim,0,1.12,2.37,extent+6,.19,.36);
     for(let j=0;j<houses;j++){
-      const cx=(j+.5)*9-extent*.5,h=j%3===0?5.17:7.9,cz=-2.47-rand()*.9;
+      const cx=(j+.5)*9-extent*.5,h=j%3===0?5.17:7.9,cz=market?-3:-2.47-rand()*.9;
       const face=cz+3.51;
       b.box(facade,cx,(h+1)/2,cz,8.56,h-1,7);
       roof(b,cx,h,cz,9.41,9.21,1.92);
@@ -107,12 +108,40 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
         b.cyl(plank,cx+u,2.57,face+1.18,.1,.15,3.12,8);
       for(const u of [-2.84,2.84])lantern(g,b,cx+u,3.37,face+1.48,.35);
     }
+    if(market){
+      // Both gable ends border pedestrian lanes. Give each a recessed shopfront.
+      for(const s of [-1,1]){
+        const end=s*8.88;
+        b.box(plank,end,2.83,-3,.22,2.84,2.36);
+        for(const side of [-1,1]){
+          const z=-3+side*2.24;
+          b.box(plank,end,2.86,z,.26,1.95,1.72);
+          b.box(side>0?amber:lit,end+s*.145,2.86,z,.035,1.67,1.49);
+          for(let n=-2;n<=2;n++)b.box(trim,end+s*.18,2.86,z+n*.262,.06,1.72,.046);
+          for(const y of [2.41,3.31])b.box(trim,end+s*.18,y,z,.06,.05,1.55);
+          for(let k=0;k<4;k++)b.box(trim,end+s*.13,2.78,-3+side*(.1+.277*k),.055,2.66,.025);
+          b.add(new T.SphereGeometry(.057,8,6),lit,end+s*.173,2.46,-3+side*.164);
+          lantern(g,b,end+s*.59,3.69,-3+side*1.32,.237);
+        }
+        b.box(trim,end+s*.42,4.18,-3,1.18,.15,7.49,[0,0,-s*.19]);
+        b.box(plank,end+s*.1,1.64,-3,.18,.4,7.02);
+        for(const z of [-6.44,.44])b.box(plank,end,3.33,z,.29,3.84,.24);
+      }
+      for(const u of [-7,-3,3,7]){
+        b.box(plank,u,2.93,-6.55,2.57,1.96,.16);
+        b.box(amber,u,2.93,-6.65,2.27,1.67,.04);
+        for(let n=-3;n<=3;n++)b.box(trim,u+n*.302,2.93,-6.71,.071,1.72,.066);
+        b.box(trim,u,2.93,-6.72,2.35,.08,.06);
+      }
+      b.flush();
+      return g;
+    }
     willow(b,-extent/2+1,1,2.9,12.2);
     willow(b,extent/2-.11,1,2.77,7.6);
     if(houses>=4)willow(b,2.55,1,3,11.2);
-    b.flush();
+    b.flush();return g;
   }
-  village(-31,-62,.6,4);
+  const west=village(-31,-62,.6,4);
   village(-30,-122,.34,4);
   village(93,-95,-.7,5);
   village(40,-62,-.6,3);
@@ -134,9 +163,9 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
   // A raised footbridge built around a semicircular opening. The arch and
   // reflection meet at the waterline, including when seen from the far landing.
   function stoneBridge(){
-    const g=group(51,-105,.21),b=batch(g),span=27;
+    const g=group(bridge.x,-bridge.d,bridge.yaw),b=batch(g),span=bridge.span;
     const outline=new T.Shape();
-    const top=x=>1.5+8.1*Math.cos(PI*x/(2*span))**2;
+    const top=archHeight;
     outline.moveTo(-span,-1);
     for(let x=-span;x<=span;x+=.5)outline.lineTo(x,top(x));
     outline.lineTo(span,-1);
@@ -174,7 +203,7 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
       b.box(masonry,30.5*s,.08,0,10,2.85,6);
       lantern(g,b,26*s,3.21,1.9,.48);
       b.cyl(plank,26*s,2.69,1.92,.09,.11,2.59,8);
-      b.add(new T.SphereGeometry(1,15,8),masonry,36*s,-1,0,undefined,[10,3.3,7]);
+      b.add(new T.SphereGeometry(1,15,8),masonry,36*s,-1,0,undefined,[10,2.36,7]);
       willow(b,31*s,1,0,10);
     }
     b.flush();
@@ -201,8 +230,8 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     lantern(g,b,-3.68,1.62,.08,.21);
     b.tube(plank,[V(2.74,1.1,-.36),V(5,-.12,1.45)],.055,3,6);
     b.flush();
-    return t=>{
-      g.position.x=x+Math.sin(t*.053)*1.51;
+    return (t,sunset)=>{
+      g.position.x=(sunset&&x===-10?-6:x)+Math.sin(t*.053)*1.51;
       g.position.y=.027*Math.sin(t*1.65);
       g.rotation.z=.011*Math.sin(t*1.57);g.rotation.x=.027*Math.sin(t*1.37);
     };
@@ -246,8 +275,69 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     a.position.set(x,y,z);a.renderOrder=6;root.add(a);return {a,x};
   });
 
+  const market=group(0,0),paving=batch(market);
+  for(const r of blocks){
+    const row=village(r.x,-r.d+(r.reverse?-3:3),r.reverse?PI:0,2,true);
+    market.add(row);
+  }
+  // Bake stone variation and soft shadows into a single street texture.
+  const flags=tex(1536,1536,c=>{
+    c.fillStyle='#534942';c.fillRect(0,0,1536,1536);
+    for(let i=0;i<96;i++)for(let j=-1;j<48;j++){
+      const x=j*32+16*(i%2),y=i*16;
+      c.fillStyle='hsl('+(25+rand()*13)+',10%,'+(45+rand()*17)+'%)';
+      c.fillRect(x,y,31.3,15.3);
+      c.fillStyle='#fff4d638';c.fillRect(x,y,31,1);
+      for(let k=0;k<14;k++){
+        c.fillStyle=rand()>.5?'#33262119':'#f9eed813';
+        c.fillRect(x+rand()*28,y+rand()*14,rand()*4,1);
+      }
+    }
+    const unit=1536/46;
+    c.scale(unit,unit);c.translate(60,100);
+    for(const r of blocks){
+      const x=r.x-9,z=-r.d-3.5;
+      c.shadowBlur=36;c.shadowColor='#24182a';c.fillStyle='#302630';
+      c.fillRect(x,z,18,7);
+      c.shadowBlur=0;c.fillStyle='#211b324f';
+      c.beginPath();c.moveTo(x,z);c.lineTo(x-3,z+8);c.lineTo(x-3,z+15);
+      c.lineTo(x+15,z+15);c.lineTo(x+18,z+7);c.lineTo(x+18,z);c.fill();
+    }
+  });
+  flags.anisotropy=4;
+  const road=new T.MeshPhongMaterial({map:flags,shininess:16,specular:0x28201a});
+  const [square,landing,walk]=streets;
+  paving.box(masonry,square.x,.23,-square.d,square.w,2.39,square.h);
+  paving.add(new T.PlaneGeometry(46,46),road,square.x,1.44,-square.d,[-PI/2,0,0]);
+  // Low crossings leave the middle of each junction entirely open.
+  for(const r of [landing,walk]){
+    const along=r===landing;
+    paving.box(plank,r.x,1.23,-r.d,r.w,.28,r.h);
+    const count=(along?r.h:r.w)*3;
+    for(let i=0;i<count;i++){
+      const q=(i+.5-count/2)/3,x=r.x+(along?0:q),z=-r.d+(along?q:0);
+      paving.box(i%5?plank:trim,x,1.404,z,along?4:.319,.068,along?.319:4);
+      if(i%8===4&&i>5&&i<count-6)for(const s of [-1,1]){
+        const u=x+(along?1.88*s:0),v=z+(along?0:1.88*s);
+        paving.cyl(plank,u,.75,v,.096,.13,2.84,8);
+        paving.cyl(lit,u,2.193,v,.105,.105,.14,8);
+      }
+    }
+  }
+  // Festival lanterns drape between opposite shop eaves above the main lane.
+  for(const d of [62,67,85,90]){
+    const point=x=>V(-37+x,4.82+.057*x*x,-d);
+    for(const side of [-1,1])paving.cyl(plank,-37+side*3.68,4.92,-d,.055,.067,1.78,8);
+    paving.tube(trim,[-4,-2,0,2,4].map(point),.021,12,5);
+    for(const x of [-2.4,-1.2,0,1.2,2.4]){
+      const a=point(x);
+      lantern(market,paving,a.x,a.y-.425,a.z,.235);
+    }
+  }
+  paving.flush();
   return (time,dusk,sunset)=>{
-    boats.forEach(f=>f(time));
+    market.visible=sunset;west.visible=!sunset;
+    boats.forEach(f=>f(time,sunset));
     riverLights.visible=sunset;
     if(sunset)rafts.forEach(f=>f(time));
     banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});

@@ -7,7 +7,7 @@ import {
 test('Every map point and boat launch is valid in its own weather',()=>{
   for(const weather of [0,1,2]){
     const points=destinations(weather);
-    assert.equal(new Set(points.map(a=>a.id)).size,8);
+    assert.equal(new Set(points.map(a=>a.id)).size,weather===0?9:8);
     for(const {id,boat,x,d} of points){
       assert.ok(boat?canSail(x,d,weather):canWalk(x,d),id);
     }

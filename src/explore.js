@@ -1,3 +1,4 @@
+import {townWalk,townFloor,townStart,streets,inside} from './town.js';
 // Local metres. x points right, d increases toward open water (world z = -d).
 export const HEIGHT=1.44;
 export const docks=[
@@ -32,7 +33,7 @@ export function terrain(x,d){
 export function onWood(x,d){
   return docks.some(a=>d>=(a.x===0?-4:3.6)&&d<a.end+1&&abs(x-a.x)<(d>a.end-5.12?3.66:1.58));
 }
-export function floorAt(x,d){return onWood(x,d)?HEIGHT:terrain(x,d);}
+export function floorAt(x,d){return onWood(x,d)?HEIGHT:townFloor(x,d)||terrain(x,d);}
 export function viewpoint(x,d){
   return docks.find(a=>abs(x-a.x)<=3.07&&d>=a.end-1.55&&d<=a.end+.001);
 }
@@ -58,7 +59,7 @@ export const coves=[
 ];
 export const hasTown=weather=>weather===0||weather===2;
 export function destinations(weather){
-  return [...coves,hasTown(weather)?{id:'far',name:'石桥水道',x:55.16,d:85.44,yaw:-.21,boat:true}
+  return [...coves,...(weather===0?[townStart]:[]),hasTown(weather)?{id:'far',name:'石桥水道',x:55.16,d:85.44,yaw:-.21,boat:true}
     :{id:'far',name:'灯塔湾',x:-20,d:95,yaw:-.61,boat:true}];
 }
 
@@ -81,7 +82,8 @@ for(const side of [-1,1])for(let i=0;i<24;i++){
   shoals.push({x:side*(14+random()*16),d:13.7+random()*12,r:size});
 }
 
-export function canWalk(x,d){
+export function canWalk(x,d,weather=0){
+  if(weather===0&&d>=40&&townWalk(x,d))return true;
   if(abs(x)>limits.land||d<limits.back)return false;
   for(const a of docks){
     const w=abs(x-a.x);
@@ -111,7 +113,9 @@ export function canSail(x,d,weather){
   }
   if(d<31&&shoals.some(a=>hypot(x-a.x,d-a.d)<a.r*1.55+2.22))return false;
   if(hasTown(weather)){
+    if(weather===0&&streets.some(r=>inside(x,d,r,2.6)))return false;
     for(const [u,v,t,w] of [[-31,62,.6,24.1],[-30,122,.34,24.1],[93,95,-.7,28.6],[40,62,-.6,19.6]]){
+      if(weather===0&&u===-31)continue;
       const [a,b]=local(x,d,u,v,t);
       if(abs(a)<w&&b>-11.6&&b<6)return false;
     }
@@ -119,7 +123,7 @@ export function canSail(x,d,weather){
     const channel=abs(u)<5.9||abs(abs(u)-15)<2.24;
     if(abs(v)<4.5&&abs(u)<36&&!channel)return false;
     if(hypot(abs(u)-36,v)<10.45||hypot(x-16,d-128)<15.25)return false;
-    for(const [a,b,r] of [[14,38,8.4],[13,95,8.1],[-10,86,7.4]])
+    for(const [a,b,r] of [[14,38,8.4],[13,95,8.1],[weather===0?-6:-10,86,7.4]])
       if(hypot(x-a,d-b)<r)return false;
   }else{
     if(hypot((x+51)/47,(d-131)/23)<1)return false;
@@ -173,15 +177,11 @@ function direct(a,b){
   return true;
 }
 export function routeHome(x,d){
-  if(abs(x)<=1.19&&d>=0)return [];
-  if(d>=46.38&&abs(x)<=3.06)return [{x:0,d}];
+  if(abs(x)<=1.19&&d>=0&&d<=51)return [];
+  if(d>=46.38&&d<=51&&abs(x)<=3.06)return [{x:0,d}];
   if(!home)home=buildPaths();
   const start={x,d};
-  let node, best=Infinity;
-  for(let a=Math.round(x)-3;a<=x+3;a++)for(let b=Math.round(d)-3;b<=d+3;b++){
-    const point=home.get(a*200+b),len=hypot(a-x,b-d);
-    if(point&&len<best&&direct(start,point)){node=point;best=len;}
-  }
+  let node=closestNode(start);
   if(!node)return null;
   const path=[];
   let last=start;
@@ -190,4 +190,39 @@ export function routeHome(x,d){
     node=node.next;
   }
   return path;
+}
+
+function closestNode(start){
+  const {x,d}=start;
+  let node, best=Infinity;
+  for(let a=Math.round(x)-3;a<=x+3;a++)for(let b=Math.round(d)-3;b<=d+3;b++){
+    const point=home.get(a*200+b),len=hypot(a-x,b-d);
+    if(point&&len<best&&direct(start,point)){node=point;best=len;}
+  }
+  return node;
+}
+
+// Reuse the auto-walk grid for the practice traveller. Cache the search until
+// the destination cell changes and skip visible intermediate waypoints.
+let trailGoal,paths;
+export function nextTurn(start,goal){
+  if(direct(start,goal))return null;
+  if(!home)home=buildPaths();
+  const end=closestNode(goal),first=closestNode(start);
+  if(!end||!first)return null;
+  if(end!==trailGoal){
+    trailGoal=end;paths=new Map([[end,null]]);
+    const queue=[end];
+    for(let i=0;i<queue.length;i++){
+      const node=queue[i],key=node.x*200+node.d;
+      if(!node.links)node.links=[-200,200,-1,1].map(k=>home.get(key+k))
+        .filter(n=>n&&direct(node,n));
+      for(const link of node.links)if(!paths.has(link)){
+        paths.set(link,node);queue.push(link);
+      }
+    }
+  }
+  let dest=first;
+  while(paths.get(dest)&&direct(start,paths.get(dest)))dest=paths.get(dest);
+  return dest;
 }

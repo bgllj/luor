@@ -1,3 +1,4 @@
+import {townStart} from './town.js';
 import * as T from 'three';
 import {ocean,SUN_AZ} from './sea';
 import {createWorld,LENGTH} from './world';
@@ -44,6 +45,9 @@ async function main(){
   showCollect();
   let weather=0,sailing=false,route=[],blocked=0;
   function selectWeather(index,persist=true){
+    if(index!==0&&!sailing&&d>40&&!(d<=51&&Math.abs(px)<=3.1)&&!duel?.active){
+      px=-38;d=39;vx=vz=0;setAuto(false);msg('已返回西码头');
+    }
     weather=index;
     env.weather.value=index;
     if(sailing){
@@ -56,7 +60,7 @@ async function main(){
     document.body.dataset.weather=id;
     $('sceneName').textContent=name;
     $('guideTitle').textContent=name;
-    $('guideBody').textContent='在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
+    $('guideBody').textContent=(index===0?'沿灯市长街向南过桥可到西码头，向东北走可上石拱桥。':'')+'在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
     if(persist)savePref('scene.v2',id);
     sound.weather(index);updateMirror=true;goal();reveal();
@@ -142,7 +146,7 @@ async function main(){
     }
     const a=viewpoint(px,d);
     if(!a)return;
-    const exit=clearWater(a.x,a.end+4.2,weather);
+    const exit=clearWater(a.x+(weather===0&&a.x===-38?6:0),a.end+4.2,weather);
     jump({...exit,yaw:0,boat:true,name:fps.locked()?'移动鼠标转向，按 W 划船':'转动视角，向前划船'});
   }
   function openMap(){
@@ -422,7 +426,7 @@ async function main(){
         else if(count===1)msg('拾到第一颗星芒',2);
       }
     }
-    if(d>=LENGTH-.04&&auto)setAuto(false);
+    if(d>=LENGTH-.04&&auto&&!route.length)setAuto(false);
     if(viewpoint(px,d)!==viewpoint(lastX,lastD)||(Math.hypot(px,d)<1.5)!==(Math.hypot(lastX,lastD)<1.5))goal();
   }
   for(let i=0;i<7;i++){
@@ -506,9 +510,12 @@ async function main(){
   }
   const pref=readPref('scene.v2','sun');
   selectWeather(seasons.some(v=>v[0]===pref)?seasons.findIndex(v=>v[0]===pref):0);
+  if(weather===0){
+    px=townStart.x;d=townStart.d;yaw=lookX=townStart.yaw;pitch=lookY=townStart.pitch;
+    goal();
+  }
   duel=battle({
     scene,lightMap:world.lightMap,readPref,savePref,weather:()=>weather,
-    changeWeather:index=>selectWeather(index,false),
     show:()=>setMode('room'),hide:()=>setMode('game'),
     readInput:()=>mode==='game'?direction():{x:0,d:0,yaw,pitch},
     enter(p,sky){

@@ -6,20 +6,21 @@ import sound from './audio.js';
 
 const $=id=>document.getElementById(id);
 const valid=/^[A-HJ-NP-Z2-9]{6}$/;
-export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,changeWeather,readPref,savePref}){
+export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,readPref,savePref}){
   let jump=false,shot=false,held=false;
   let session,state,me,view,model,last,rosterKey='',feedback=0;
   $('nickname').value=readPref('nickname','');
   function chooseSky(index){
     $('arenaSky').value=String(index);
-    if(view)changeWeather(index);
   }
   $('arenaSky').onchange=()=>{
-    savePref('arenaSky.v2',$('arenaSky').value);
-    chooseSky(Number($('arenaSky').value));
+    savePref('arenaSky.v3',$('arenaSky').value);
   };
   function open(){
-    if(!session)chooseSky(Number(readPref('arenaSky.v2',String(weather()))));
+    if(!session){
+      $('arenaSky').disabled=false;
+      chooseSky(Number(readPref('arenaSky.v3',String(weather()))));
+    }
     show();
     $('setup').hidden=!!session;
     $('lobby').hidden=!state;
@@ -71,6 +72,8 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   }
   function update(next,id){
     state=next;me=id;
+    // Everyone needs the same walkable layout, including guests joining from snow.
+    if(!view){$('arenaSky').disabled=true;chooseSky(state.weather);}
     if(state.status!=='playing'){
       if(view){sound.finish();finish();show();}
       lobby();return;
@@ -118,7 +121,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     savePref('nickname',name);
     $('setup').hidden=true;
     $('roomStatus').textContent='正在连接…';
-    session=createSession({name,code,practice,weather:weather(),onError:leave,
+    session=createSession({name,code,practice,weather:Number($('arenaSky').value),onError:leave,
       input(){
         const cmd={...readInput(),fire:shot||held,jump};
         shot=jump=false;return cmd;

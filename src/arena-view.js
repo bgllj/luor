@@ -1,3 +1,4 @@
+import {blocks,streets,bridge} from './town.js';
 import * as T from 'three';
 import {colors,SPEED,COOLDOWN} from './arena.js';
 import {floorAt,docks,coast,limits} from './explore.js';
@@ -147,6 +148,14 @@ function drawCoast(ctx,local,yaw){
   ctx.strokeStyle='#ccede88c';ctx.lineWidth=.55;ctx.stroke();
   ctx.fillStyle='#d6c6a0b3';
   for(const dock of docks)ctx.fillRect(dock.x-1,0,2,dock.end);
+  if(local.town){
+    ctx.fillStyle='#dfc79d';
+    for(const r of streets)ctx.fillRect(r.x-r.w/2,r.d-r.h/2,r.w,r.h);
+    ctx.fillStyle='#563b32';
+    for(const r of blocks)ctx.fillRect(r.x-r.w/2,r.d-r.h/2,r.w,r.h);
+    ctx.translate(bridge.x,bridge.d);ctx.rotate(bridge.yaw);
+    ctx.fillStyle='#dfc79d';ctx.fillRect(-35,-1.5,70,3);
+  }
   ctx.restore();
 }
 
