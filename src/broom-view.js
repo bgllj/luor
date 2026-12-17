@@ -52,7 +52,9 @@ export function broomView(scene,lightMap){
     dust.instanceMatrix.needsUpdate=true;
     // Sweep from shoulder to camera; collapse to first person in tight passages.
     const distance=cam.aspect<.9?5.85:5.65,angle=pitch-.062;
-    const dx=-sin(yaw)*cos(angle)+.24*cos(yaw),dd=-cos(yaw)*cos(angle)-.24*sin(yaw),dy=-sin(angle);
+    // Scale the shoulder offset with horizontal field of view on narrow phones.
+    const shoulder=Math.min(.24,cam.aspect*.15);
+    const dx=-sin(yaw)*cos(angle)+shoulder*cos(yaw),dd=-cos(yaw)*cos(angle)-shoulder*sin(yaw),dy=-sin(angle);
     let arm=0;
     for(let k=.14;k<distance;k+=.14){
       if(!clear(p.x+k*dx,p.d+k*dd,p.y+1.22+k*dy,.31,.17))break;
