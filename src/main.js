@@ -1,3 +1,5 @@
+import {mount,fly,hover,groundAt} from './broom.js';
+import {broomView} from './broom-view.js';
 import {college} from './west-axis.js';
 import {gate as campusStart} from './campus.js';
 import * as T from 'three';
@@ -47,10 +49,11 @@ async function main(){
   $('collect').value=readPref('collect','off');
   $('collect').onchange=()=>{savePref('collect',$('collect').value);showCollect();};
   showCollect();
+  let ride=null,broom,up=false,downward=false;
   let weather=0,sailing=false,route=[],blocked=0;
   function selectWeather(index,persist=true){
     if(persist&&index!==weather&&!duel?.active&&!sailing&&phase==='walk'&&(index===0||weather===0)){
-      setAuto(false);vx=vz=0;
+      dismount();setAuto(false);vx=vz=0;
       if(index===0){px=campusStart.x;d=campusStart.d;yaw=lookX=campusStart.yaw;pitch=lookY=campusStart.pitch;}
       else{px=d=0;yaw=lookX=.115;pitch=lookY=-.073;}
       cam.position.y=HEIGHT+1.63;
@@ -68,7 +71,7 @@ async function main(){
     document.body.dataset.weather=id;
     $('sceneName').textContent=name;
     $('guideTitle').textContent=name;
-    $('guideBody').textContent=index===0?'从西大门沿银杏大道绕过叠水喷泉，走到行政楼，穿过教学区和后山到海边。G 打开地图，可直达湖边、球场或观景台。': '在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
+    $('guideBody').textContent=index===0?'沿银杏大道到行政楼，登上台阶从二楼穿过连廊，可到 B、C、D 栋。按 V 骑扫帚或降落，空格上升，Q 下降，Shift 加速。手机长按升降键，摇杆推到底加速。G 打开地图。': '在起点转身可上山，沿岸左右走能到侧码头。在码头可以上船或坐下'+description+'。开启星芒收集后，集齐七颗可在夜里看流星雨。';
     seasons.forEach(([key],j)=>$(key).setAttribute('aria-pressed',index===j));
     if(persist)savePref('scene.v2',id);
     sound.weather(index);updateMirror=true;goal();reveal();
@@ -105,15 +108,21 @@ async function main(){
     $('message').textContent=s;$('message').style.opacity=s?'1':'0';toastTime=t+duration;
   }
   function goal(){
-    const near=!sailing&&viewpoint(px,d);
+    const near=!ride&&!sailing&&viewpoint(px,d);
+    $('broom').hidden=weather!==0||phase!=='walk'||sailing||(!ride&&d> -1);
+    $('broom').setAttribute('aria-pressed',String(!!ride));
+    $('broom').querySelector('span').textContent=!ride?'骑扫帚':ride.landing?'取消降落':'降落';
+    $('broom').title=$('broom').textContent.trim()+' (V)';
+    $('altimeter').hidden=$('elevation').hidden=!ride;
+    document.body.classList.toggle('flying',!!ride);
     $('boat').hidden=phase!=='walk'||(!sailing&&!near);
     $('boat').querySelector('span').textContent=sailing?'返回码头':'上船';
     $('watch').hidden=phase==='walk'&&!near;
     $('watch').textContent=phase==='walk'?seasons[weather][2]:phase==='watch'?'起身':seasons[weather][3];
-    $('auto').hidden=sailing||phase==='watch'||(near&&phase==='walk');
+    $('auto').hidden=!!ride||sailing||phase==='watch'||(near&&phase==='walk');
     $('touchpad').classList.toggle('off',phase!=='walk');
     if(phase==='end')$('auto').querySelector('span').textContent='重新出发';
-    $('hint').style.opacity=phase==='walk'&&Math.hypot(px,d)<1.5?'1':'0';
+    $('hint').style.opacity=!ride&&phase==='walk'&&Math.hypot(px,d)<1.5?'1':'0';
   }
   function setAuto(a) {
     auto=a;blocked=0;
@@ -125,7 +134,7 @@ async function main(){
   function toggleAuto(){
     if(mode!=='game')return;
     if(phase==='end'){restart();return;}
-    if(phase!=='walk'||sailing||viewpoint(px,d))return;
+    if(ride||phase!=='walk'||sailing||viewpoint(px,d))return;
     if(!auto){
       route=routeHome(px,d,weather);
       if(!route){msg('请移到开阔处再开始漫步');return;}
@@ -134,7 +143,39 @@ async function main(){
     }
     setAuto(!auto);
   }
+  function dismount(){
+    if(broom)broom.root.visible=false;
+    ride=null;up=downward=false;
+  }
+  function toggleBroom(){
+    if(mode!=='game'||duel.active||$('broom').hidden)return;
+    if(ride){
+      ride.launch=null;ride.landing=!ride.landing;hover(ride);goal();return;
+    }
+    ride=mount(px,d);
+    if(!ride){msg('请移到开阔地面起飞');return;}
+    broom??=broomView(scene,world.lightMap);
+    vx=vz=bob=0;framing=false;pitch=lookY=-.21;
+    setAuto(false);updateMirror=true;msg('');
+  }
+  function flyStep(dt){
+    const vertical=Number(up||keys.has('Space'))-Number(downward||keys.has('KeyQ'));
+    const landing=ride.landing;
+    const result=fly(ride,dt,direction(),vertical);
+    px=ride.x;d=ride.d;moving=ride.speed>.01||Math.abs(ride.vy)>.01;
+    if(result==='land'){
+      dismount();cam.position.y=floorAt(px,d,weather)+1.63;pitch=lookY=-.073;
+      goal();updateMirror=true;msg('已着陆',1.2);return;
+    }
+    if(landing!==ride.landing)goal();
+    if(result==='blocked')msg('下方无法降落，请移到空地');
+    const label=(ride.y-groundAt(px,d)).toFixed(1)+' m';
+    if($('altitude').textContent!==label)$('altitude').textContent=label;
+    const speed=Math.round(ride.speed*3.6)+' km/h';
+    if($('airspeed').textContent!==speed)$('airspeed').textContent=speed;
+  }
   function jump(place){
+    dismount();
     sailing=!!place.boat;phase='walk';watchProgress=0;
     vx=vz=walk=bob=0;
     px=place.x;d=place.d;
@@ -146,7 +187,7 @@ async function main(){
     msg(place.name,1.6);reveal();
   }
   function boat(){
-    if(mode!=='game'||phase!=='walk')return;
+    if(ride||mode!=='game'||phase!=='walk')return;
     if(sailing){
       const a=closestDock(px,d);
       jump({x:a.x,d:a.end-.66,yaw:.09,name:'已返回'+a.name});
@@ -170,6 +211,8 @@ async function main(){
     if(mode==='aerial'&&m!=='aerial'){cam.near=.043;cam.far=2400;cam.updateProjectionMatrix();}
     $('land').hidden=m!=='aerial';
     mode=m;
+    if(ride){hover(ride);if(m==='aerial')broom.root.visible=false;}
+    releaseUp();releaseDown();
     if(mode!=='game'){fps.release();releaseFire();duel?.resetInput();}
     $('ui').hidden=mode!=='game';
     $('panel').hidden=mode!=='menu'&&mode!=='photo'&&mode!=='map'&&mode!=='room';
@@ -204,6 +247,7 @@ async function main(){
     msg('');goal();
   }
   function restart(){
+    dismount();
     sailing=false;cam.position.y=HEIGHT+1.63;
     phase='walk';watchProgress=dusk=walk=vx=vz=bob=d=px=count=0;pitch=lookY=-.073;yaw=lookX=(cam.aspect<.62?.145:.115);
     if(!weather){px=campusStart.x;d=campusStart.d;yaw=lookX=campusStart.yaw;pitch=lookY=campusStart.pitch;}
@@ -268,14 +312,14 @@ async function main(){
     $('full').hidden=$('fullHint').parentElement.hidden=$('fpsFullHint').parentElement.hidden=true;
   }
   document.addEventListener('fullscreenchange',syncFullscreen);
-  const actions={mapButton:openMap,boat,sound:toggleSound,full:fullscreen,camera:photo,shutter:capture,menu,count:menu,
+  const actions={broom:toggleBroom,mapButton:openMap,boat,sound:toggleSound,full:fullscreen,camera:photo,shutter:capture,menu,count:menu,
     center:centerView,sun:()=>selectWeather(0),snow:()=>selectWeather(1),rain:()=>selectWeather(2),restart,resume:closePanel,back:closePanel,auto:toggleAuto,watch,
     zoomOut:()=>setZoom(zoom-.5),zoomIn:()=>setZoom(zoom+.5),again:()=>setMode('camera')};
   Object.entries(actions).forEach(([id,f])=>$(id).onclick=f);
   document.querySelectorAll('article:not(#room) .exit').forEach(x=>x.onclick=closePanel);
   // A tap following a camera swipe may end without a synthesized mouse click.
   // Complete short taps on release, leaving vertical swipes to the scrollable panel.
-  document.querySelectorAll('button:not(#fire)').forEach(button=>{
+  document.querySelectorAll('button:not(#fire):not(.vertical)').forEach(button=>{
     let tap;
     button.addEventListener('touchstart',e=>{
       tap=e.changedTouches[0];
@@ -324,7 +368,8 @@ async function main(){
       return;
     }
     if(mode==='game'&&['Digit1','Digit2','Digit3'].includes(e.code))selectWeather(Number(e.code.slice(-1))-1);
-    const f={KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
+    if(ride&&mode==='game'&&['Space','KeyQ'].includes(e.code))return;
+    const f={KeyV:toggleBroom,KeyB:boat,KeyR:centerView,KeyM:toggleSound,KeyC:photo,KeyE:watch,Space:mode==='camera'?capture:toggleAuto,Enter:mode==='camera'?capture:watch};
     if(f[e.code])f[e.code]();
   });
   addEventListener('keyup',e=>keys.delete(e.code));
@@ -356,7 +401,7 @@ async function main(){
     change(locked){
       document.body.classList.toggle('fps',locked);
       releaseLook();releaseStick();reveal();
-      if(!locked){keys.clear();duel?.resetInput();vx=vz=0;}
+      if(!locked){keys.clear();duel?.resetInput();vx=vz=0;if(ride)hover(ride);}
     },
     denied(){msg('鼠标未锁定，可按住拖动或稍后再点画面');}
   });
@@ -382,6 +427,10 @@ async function main(){
     if(e.pointerType==='mouse'&&e.button===0){if(event==='pointercancel')duel?.resetInput();else duel?.fire(false);}
   });
   canvas.onwheel=e=>{if(mode==='camera')setZoom(zoom-Math.sign(e.deltaY)*.25);};
+  function altitudeControl(id,set){
+    return bindGesture($(id),{begin(){set(true);},move(){},end(){set(false);}});
+  }
+  const releaseUp=altitudeControl('rise',v=>up=v),releaseDown=altitudeControl('sink',v=>downward=v);
   const pad=$('touchpad');
   function joystick(x,y){
     const b=pad.getBoundingClientRect(),r=b.width*.31,dx=x-b.x-b.width/2,dy=y-b.y-b.height/2;
@@ -393,8 +442,12 @@ async function main(){
     move:joystick,
     end(){jx=jy=0;$('nub').style.transform='';}
   });
-  window.addEventListener('blur',()=>{keys.clear();duel?.resetInput();});
-  document.addEventListener('visibilitychange',()=>{keys.clear();duel?.resetInput();sound.visibility();prev=performance.now();});
+  function pauseInput(){
+    keys.clear();duel?.resetInput();releaseStick();releaseUp();releaseDown();
+    if(ride)hover(ride);
+  }
+  window.addEventListener('blur',pauseInput);
+  document.addEventListener('visibilitychange',()=>{pauseInput();sound.visibility();prev=performance.now();});
   function down(a,b){return +(keys.has(a)||keys.has(b));}
   function direction(){
     let forward=down('KeyW','ArrowUp')-down('KeyS','ArrowDown')-jy;
@@ -444,7 +497,7 @@ async function main(){
       }
     }
     if(d>=LENGTH-.04&&auto&&!route.length)setAuto(false);
-    if(viewpoint(px,d)!==viewpoint(lastX,lastD)||(Math.hypot(px,d)<1.5)!==(Math.hypot(lastX,lastD)<1.5))goal();
+    if((d> -1)!==(lastD> -1)||viewpoint(px,d)!==viewpoint(lastX,lastD)||(Math.hypot(px,d)<1.5)!==(Math.hypot(lastX,lastD)<1.5))goal();
   }
   for(let i=0;i<7;i++){
     const geo=new T.BufferGeometry();
@@ -475,7 +528,7 @@ async function main(){
       px=lerp(px,local.x,ease);d=lerp(d,local.d,ease);
       moving=true;
     }else if(isWalk){
-      if(mode==='game')step(dt);
+      if(mode==='game'){if(ride)flyStep(dt);else step(dt);}
       dusk=lerp(dusk,weather===0?.18:clamp(d/LENGTH,0,1)*.25,1-Math.exp(-dt*2));
     }else{
       moving=false;bob=0;
@@ -511,6 +564,7 @@ async function main(){
     cam.position.y=lerp(cam.position.y,height+.039*Math.sin(walk*6.38)*bob,1-Math.exp(-dt*(isWalk?19:3.2)));
     cam.position.x=px+.023*Math.sin(walk*3.19)*bob;cam.position.z=-d;
 
+    if(ride)broom.update(ride,t,dt,yaw,pitch,cam);
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
     world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active,cam.position,quality);
@@ -558,14 +612,15 @@ async function main(){
     readInput:()=>mode==='game'?direction():{x:0,d:0,yaw,pitch},
     enter(p,sky){
       flightTilt=0;
-      solo={px,d,yaw,pitch,phase,sailing,dusk,weather,bob,framing,lookX,lookY};
+      solo={px,d,yaw,pitch,phase,sailing,dusk,weather,bob,framing,lookX,lookY,ride};
+      dismount();
       px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=p.pitch;revivals=p.revivals;lift=0;
       sailing=framing=false;phase='walk';vx=vz=bob=dusk=0;
       setAuto(false);selectWeather(sky,false);msg('');
       cam.position.y=floorAt(px,d,weather)+1.63;
     },
     restore(){
-      ({px,d,yaw,pitch,phase,sailing,dusk,bob,framing,lookX,lookY}=solo);
+      ({px,d,yaw,pitch,phase,sailing,dusk,bob,framing,lookX,lookY,ride}=solo);
       selectWeather(solo.weather,false);moving=false;lift=0;
       cam.position.y=sailing?1.46:floorAt(px,d,weather)+(phase==='walk'?1.63:1.04);
     }

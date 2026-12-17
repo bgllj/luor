@@ -50,7 +50,7 @@ function leg(root,side,{ink,gold,cloth}){
   };
 }
 
-export function sunsetTraveller(color,lightMap,playerLabel){
+export function sunsetTraveller(color,lightMap,playerLabel,riding=false){
   const group=new T.Group();
   group.name='sunset';group.scale.set(.76,1,.82);
   const label=playerLabel(group,color);
@@ -116,7 +116,7 @@ export function sunsetTraveller(color,lightMap,playerLabel){
   });
   details(arms,({add,limb})=>{
     for(const s of [-1,1]){
-      const elbow=v(s*.34,-.207,-.174),hand=s>0?v(.193,-.115,-.353):v(-.29,-.27,-.36);
+      const elbow=v(s*.34,-.207,-.174),hand=riding?v(s*.057,-.291,-.52):s>0?v(.193,-.115,-.353):v(-.29,-.27,-.36);
       limb(cloth,v(s*.314,0,0),elbow,.118,.09);
       add(oval(.13,.102,.135),ivory,s*.331,0,-.026);
       add(oval(.133,.032,.137),gold,s*.331,-.039,-.026);
@@ -216,6 +216,18 @@ export function sunsetTraveller(color,lightMap,playerLabel){
     }));
     cloth.emissiveIntensity=p.shield?.82:.2;
     ring.scale.setScalar(p.shield?1.42:1);
+  }
+  if(riding){
+    shadow.visible=staff.root.visible=ward.visible=ring.visible=false;
+    group.visible=true;
+    torso.position.y=.76;
+    legs.forEach(animate=>animate(.76,0,.16,0,0,0));
+    return {group,update(t,pace,turn){
+      torso.rotation.x=-.23-.09*pace;head.rotation.set(.16,-turn*.46,turn*.33);
+      tails.forEach((links,j)=>links.forEach((link,i)=>{
+        link.rotation.set((i?.12:.48)-.32*pace+.12*sin(t*8-i+j),(j?.23:-.23)-turn,.09*cos(t*5+i));
+      }));
+    }};
   }
   return {group,update};
 }

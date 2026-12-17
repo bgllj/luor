@@ -293,3 +293,26 @@ body.fps #spells{bottom:var(--y)}
 @font-face{font-family:Academy;src:url(./academy.woff2) format('woff2');font-display:swap;unicode-range:U+5B66,U+6210,U+6587,U+7406,U+90FD,U+9662}
 body[data-weather=sun] :is(#sceneName,#guideTitle),#arenaSky:has(option[value="0"]:checked),#arenaSky option[value="0"]{font-family:Academy,KaiTi,STKaiti,serif;font-weight:400}
 #arenaSky option:not([value="0"]){font-family:system-ui,sans-serif}
+
+#broom{background:#292033a8;border-color:#edd9a680;color:#ffedbd;padding:0 16px}
+#broom[aria-pressed=true]{color:#39272b;background:#ffedc7}
+#broom:before{content:"V";font:13px/20px Arial;border:1px solid currentColor;border-radius:5px;padding:0 5px}
+#altimeter{position:absolute;left:50%;bottom:max(var(--y),env(safe-area-inset-bottom));transform:translateX(-50%);background:#16232dc9;border:1px solid #ffffff54;backdrop-filter:blur(14px);border-radius:28px;display:flex;align-items:center;height:44px;padding:0 17px;gap:9px;color:#fff0c7;font:15px Arial,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#altimeter svg{width:18px;height:18px}#altimeter i{height:14px;border-right:1px solid #ffffff61}#altimeter small{font:13px system-ui;color:white;margin-left:6px}
+#elevation{display:none}
+body.flying #hint{display:none}
+@media(max-width:1120px){#altimeter small{display:none}body.fps.flying #fpsKeys>span:not(:first-child){display:none}}
+@media(max-width:1030px){body[data-weather=sun] #hint{display:none}}
+@media(pointer:coarse),(max-width:720px){
+ #broom:before{display:none}#broom{padding:0 12px}
+ #altimeter{top:calc(var(--y) + 65px);bottom:auto;font-size:13px;height:32px;padding:0 12px}#altimeter small{display:none}
+ #elevation{display:flex;position:absolute;bottom:calc(var(--y) + 62px);right:max(var(--x),env(safe-area-inset-right));gap:10px;flex-direction:column}
+ #elevation button{height:54px;width:54px;flex-direction:column;gap:1px;border-radius:50%;background:#142e41a6;border:1px solid #ffe2a780;color:#fff0c7;font-size:12px;touch-action:none}
+ #elevation button:active{background:#865c41}#elevation svg{width:21px;height:21px}
+ body.flying #arenaButton{display:none}body.flying #center{right:calc(var(--x) + 69px)}
+}
+@media(max-width:915px){#altimeter{top:calc(var(--y) + 116px);bottom:auto;height:33px}}
+@media(max-width:500px){body[data-weather=sun] #travel{gap:5px}body[data-weather=sun] #mapButton span{display:none}body[data-weather=sun] #auto{padding:0 9px}#broom{font-size:13px;gap:5px;padding:0 8px}}
+@media(max-width:410px){body[data-weather=sun] #auto svg{display:none}body[data-weather=sun] #travel .pill{letter-spacing:0}body[data-weather=sun] #travel svg{width:17px;height:17px}}
+@media(max-width:360px){body[data-weather=sun] #auto{font-size:12px;padding:0 6px}#broom svg{display:none}}
+@media(max-height:520px){#altimeter{top:calc(var(--y) + 58px);left:var(--x);transform:none}#elevation{gap:6px}#elevation button{width:45px;height:45px}}
