@@ -1,3 +1,5 @@
+import {circle} from './sigil.js';
+import {chargeRatio} from './arena.js';
 // A separate camera keeps the first-person model out of water reflections and terrain.
 import * as T from 'three';
 import {details} from './details.js';
@@ -8,7 +10,7 @@ function surface(color,shine=35,specular=0x454f55){
   return new T.MeshPhongMaterial({color,shininess:shine,specular});
 }
 
-export function firstPerson(lightMap){
+export function firstPerson(lightMap,maps){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(55,1,.012,4);
   const rig=new T.Group(),staff=wand(lightMap,true);
   scene.add(rig);rig.add(staff.root);
@@ -36,6 +38,8 @@ export function firstPerson(lightMap){
     add(new T.CapsuleGeometry(.018,.033,6,14),leather,-.001,.027,.045,.1,0,1.08);
     add(new T.TorusGeometry(.0185,.002,6,20),gold,.012,.02,.047,.16,1.13,0);
   });
+  const formation=maps?circle(maps):null;
+  if(formation)scene.add(formation.root);
   const point=new T.PointLight(0x66fff6,.06,.67);
   staff.crown.add(point);
   const hemi=new T.HemisphereLight(0xe6f6ff,0x92847e,1.15);
@@ -69,6 +73,15 @@ export function firstPerson(lightMap){
     if(raise<.02)return;
     camera.aspect=aspect;
     camera.fov=aspect<1?68:55;camera.updateProjectionMatrix();
+    const q=chargeRatio(p.charge);
+    if(formation){
+      const release=p.beam?Math.max(0,1-p.beam.age/.38):0;
+      formation.update(clock,q,release);
+      formation.root.position.set(0,0,-1.52);
+      formation.root.rotation.x=-.12+.04*Math.sin(clock*2);
+      formation.root.scale.setScalar(1.48*Math.tan(camera.fov*Math.PI/360)*Math.min(1,aspect)*
+        (release?1.22-release*.36:.18+.64*q));
+    }
     const width=Math.min(1,aspect/1.35),scale=.6+.36*width;
     rig.scale.setScalar(scale);
     rig.position.set(.03+.21*width+.008*Math.sin(stride)*pace-.005*sway-.016*bank,
@@ -78,6 +91,9 @@ export function firstPerson(lightMap){
       -.022*sway+.027*Math.sin(stride)*pace-.05*bank,'YXZ');
     staff.root.rotation.set(-.896-.31*kick+.14*surge+.016*Math.sin(clock*1.7),
       .05*width,.106*width+.076*kick+.18*surge,'ZXY');
+    rig.position.y+=q*.036;
+    staff.root.rotation.z+=q*.22;
+    staff.root.rotation.x+=q*.15;
     const flame=p.spell==='flame'&&p.cool>0;
     staff.update(clock,Math.max(kick,surge),flame,p.ward>0);
     point.color.setHex(flame?0xff813d:0x62f7ff);point.intensity=.043+.18*kick;

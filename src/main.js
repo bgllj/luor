@@ -361,10 +361,10 @@ async function main(){
   const releaseFire=bindGesture($('fire'),{
     begin(){duel.fire(true);},
     move(x,y,dx,dy,touch){turn(dx,dy,touch);},
-    end(){duel.fire(false);}
+    end(cancelled){if(cancelled)duel.resetInput();else duel.fire(false);}
   });
   for(const event of ['pointerup','pointercancel'])window.addEventListener(event,e=>{
-    if(e.pointerType==='mouse'&&e.button===0)duel?.fire(false);
+    if(e.pointerType==='mouse'&&e.button===0){if(event==='pointercancel')duel?.resetInput();else duel?.fire(false);}
   });
   canvas.onwheel=e=>{if(mode==='camera')setZoom(zoom-Math.sign(e.deltaY)*.25);};
   const pad=$('touchpad');
@@ -438,6 +438,7 @@ async function main(){
     const star=new T.Line(geo,new T.LineBasicMaterial({vertexColors:true,transparent:true,blending:T.AdditiveBlending,fog:false}));
     star.visible=false;scene.add(star);shooting.push(star);
   }
+  let flightTilt=0;
   function update(dt){
     t+=dt;sound.tick();
     $('ui').classList.toggle('quiet',phase!=='walk'&&t-lastInput>3.3&&t>toastTime&&!drag);
@@ -446,6 +447,10 @@ async function main(){
     if(duel.active){
       const local=duel.draw(dt,yaw);
       lift=lerp(lift,local.lift,1-Math.exp(-dt*35));
+      // Gently lower the sightline as we rise, without locking aim to a player.
+      const tilt=(local.charge>0||flightTilt>0)&&local.lift?Math.atan(lift/20):0;
+      lookY=clamp(lookY+flightTilt-tilt,-1.34,1.37);
+      flightTilt=tilt;
       if(revivals!==local.revivals){
         revivals=local.revivals;
         yaw=lookX=local.spawnYaw;pitch=lookY=local.spawnPitch;framing=false;
@@ -521,6 +526,7 @@ async function main(){
     show:()=>setMode('room'),hide:()=>setMode('game'),
     readInput:()=>mode==='game'?direction():{x:0,d:0,yaw,pitch},
     enter(p,sky){
+      flightTilt=0;
       solo={px,d,yaw,pitch,phase,sailing,dusk,weather,bob,framing,lookX,lookY};
       px=p.x;d=p.d;yaw=lookX=p.yaw;pitch=lookY=p.pitch;revivals=p.revivals;lift=0;
       sailing=framing=false;phase='walk';vx=vz=bob=dusk=0;

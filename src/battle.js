@@ -1,4 +1,4 @@
-import {ROUND,COOLDOWN,colors,FLAME_CD,WARD_CD} from './arena.js';
+import {ROUND,COOLDOWN,colors,FLAME_CD,WARD_CD,MAX_HP,chargeRatio,ASCEND,CAST_THRESHOLD,MAX_HOLD} from './arena.js';
 import {arenaView} from './arena-view.js';
 import {createSession,nickname} from './room.js';
 import {firstPerson} from './viewmodel.js';
@@ -68,7 +68,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }));
     $('lobbyHelp').textContent=playing?'对战仍在进行，打开房间不会暂停计时。':
       players.length<2?'把邀请链接发给朋友，至少 2 人即可开始。':
-      (session.host?'':'等待房主开始。')+'对准对手，按住鼠标左键或「星弹」连续施法。雷达上方是你面朝的方向。';
+      (session.host?'':'等待房主开始。')+'点按左键或「星弹」发射，长按升空，瞄准后松开释放星陨阵。雷达上方是你面朝的方向。';
   }
   function update(next,id){
     state=next;me=id;
@@ -83,11 +83,25 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
       view=arenaView(scene,$('radar'),lightMap);last={...p};resetInput();rosterKey='';feedback=0;
       document.body.classList.add('playing');$('battle').hidden=false;
       $('guard').textContent='';$('impact').className='';
-      model=firstPerson(lightMap);
+      model=firstPerson(lightMap,view.maps);
       enter(p,Number($('arenaSky').value));hide();
     }
-    const hurt=p.dead>last.dead,scored=p.score>last.score;
-    $('impact').className=hurt?'hurt':scored?'hit':'';
+    const hurt=p.hp<last.hp,scored=p.score>last.score,hit=p.damage>last.damage;
+    if(p.dead)resetInput();
+    const ratio=chargeRatio(p.charge);
+    if(p.charge>ASCEND&&last.charge<=ASCEND)sound.cast('rise');
+    if(ratio===1&&chargeRatio(last.charge)<1)sound.cast('ready');
+    $('health').textContent=p.hp+' / '+MAX_HP;
+    $('life').style.setProperty('--hp',100*p.hp/MAX_HP+'%');
+    $('life').classList.toggle('low',p.hp<=MAX_HP*.25);
+    $('charging').hidden=p.dead||state.time>ROUND||(!ratio&&!p.sealCD);
+    $('charging').classList.toggle('cooling',!!p.sealCD);
+    $('charging').style.setProperty('--power',100*ratio+'%');
+    $('chargeText').textContent=p.sealCD?'星陨阵 · '+p.sealCD.toFixed(1)+' 秒':
+      ratio===1?'松开释放 · '+(MAX_HOLD-p.charge).toFixed(1)+' 秒':
+      p.charge>=CAST_THRESHOLD?'松开释放 · '+Math.round(ratio*100)+'%':'升空蓄力';
+    $('fireLabel').textContent=ratio?'释放':'星弹';
+    $('impact').className=hurt?'hurt':hit?'hit':'';
     if(p.shots>last.shots)sound.cast(p.spell);
     if(p.ward>last.ward)sound.cast('ward');
     $('battle').classList.toggle('warded',p.ward>0&&!p.dead);
@@ -97,10 +111,10 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
       button.disabled=!!(cd||p.dead||state.time>ROUND);
       button.querySelector('span').textContent=key==='ward'&&p.ward?'守护中':cd?cd.toFixed(1):key==='ward'?'冰盾':'焰扇';
     }
-    if(hurt||scored){
-      $('guard').textContent=scored?'命中 +1':'被命中';
+    if(hurt||hit){
+      $('guard').textContent=scored?'击败 +'+(p.score-last.score):hurt?'−'+(last.hp-p.hp):'命中 '+(p.damage-last.damage);
       feedback=performance.now()+650;
-      if(scored)sound.chime(p.score);else sound.land();
+      if(scored)sound.chime(p.score);else if(hurt)sound.land();
     }
     if(performance.now()>feedback)$('guard').textContent=p.ward?'冰盾 '+p.ward.toFixed(1):p.shield?'保护中':'';
     $('reticle').classList.toggle('hit',performance.now()<feedback&&!p.dead);
@@ -131,7 +145,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     $('roomStatus').textContent='正在连接…';
     session=createSession({name,code,practice,weather:Number($('arenaSky').value),onError:leave,
       input(){
-        const cmd={...readInput(),fire:shot||held,jump,flame,ward};
+        const cmd={...readInput(),fire:shot,hold:held,jump,flame,ward};
         shot=jump=flame=ward=false;return cmd;
       },
       onState(next,id){
@@ -142,8 +156,8 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   }
   function resetInput(){held=shot=jump=flame=ward=false;}
   function fire(down){
-    held=down;
-    if(down&&view&&!last.dead&&state.time<=ROUND)shot=true;
+    if(!down&&held&&view&&!last.dead&&state.time<=ROUND)shot=true;
+    held=!!(down&&view&&!last.dead&&state.time<=ROUND);
   }
   function leap(){
     if(view&&!last.dead&&state.time<=ROUND)jump=true;

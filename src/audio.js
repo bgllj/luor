@@ -87,7 +87,10 @@ const sound = (() => {
       noise(wood?490:940,.1,.17); if(wood)note(45,.025,.14);
     },
     cast(spell){
-      if(spell==='flame'){noise(460,.19,.4);note(52,.08,.39);note(64,.047,.35,.04);}
+      if(spell==='rise'){[55,62,67,74].forEach((n,i)=>note(n,.035,.56,i*.088));}
+      else if(spell==='ready'){note(88,.052,.88);note(95,.029,.95,.053);}
+      else if(spell==='seal'){noise(310,.22,.64);[43,55,67,74,86].forEach((n,i)=>note(n,.066,1.27,.02*i));}
+      else if(spell==='flame'){noise(460,.19,.4);note(52,.08,.39);note(64,.047,.35,.04);}
       else if(spell==='ward'){[74,81,86,90].forEach((n,i)=>note(n,.055,1.15,.055*i));}
       else {note(76,.044,.18);note(88,.032,.36,.035);}
     },

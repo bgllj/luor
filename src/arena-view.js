@@ -1,6 +1,7 @@
+import {glyphMaps,skyEffects} from './sigil.js';
 import {blocks,district,props} from './town.js';
 import * as T from 'three';
-import {colors,SPEED} from './arena.js';
+import {colors,SPEED,MAX_HP} from './arena.js';
 
 import {sunsetTraveller} from './sunset-traveller.js';
 
@@ -11,15 +12,17 @@ function playerLabel(group,color){
   map.colorSpace=T.SRGBColorSpace;
   const label=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}));
   label.position.y=2.18;label.scale.set(2.55/.76,.72,1);group.add(label);
-  let last='';
+  let last='',hp=-1;
   return p=>{
-    if(last!==p.name){
+    if(last!==p.name||hp!==p.hp){
+      hp=p.hp;
       last=p.name;
       ctx.clearRect(0,0,384,108);ctx.fillStyle='#101c30cd';
       ctx.beginPath();ctx.roundRect(12,4,360,98,28);ctx.fill();
       ctx.fillStyle='white';ctx.font='600 40px sans-serif';ctx.textAlign='center';
       ctx.fillText(p.name,192,56,315);
-      ctx.fillStyle=color;ctx.fillRect(60,73,264,7);
+      ctx.fillStyle='#091120';ctx.fillRect(60,73,264,12);
+      ctx.fillStyle=hp<=MAX_HP*.25?'#ff796c':color;ctx.fillRect(60,73,264*hp/MAX_HP,12);
       map.needsUpdate=true;
     }
   };
@@ -79,9 +82,12 @@ function drawTown(ctx,local,yaw){
 export function arenaView(scene,radar,lightMap){
   const root=new T.Group(),avatars=new Map(),pool=[];
   scene.add(root);
-  const ctx=radar.getContext('2d');
+  const ctx=radar.getContext('2d'),maps=glyphMaps(),effects=new Map();
+  let time=0;
   function draw(state,me,yaw,dt){
     const local=state.players.find(p=>p.id===me);
+    time+=dt;
+    for(const e of effects.values())e.root.visible=false;
     drawTown(ctx,local,yaw);
     while(pool.length<state.orbs.length){
       const sprite=lightOrb(lightMap);
@@ -93,6 +99,12 @@ export function arenaView(scene,radar,lightMap){
     });
     for(const avatar of avatars.values())avatar.present=false;
     for(const p of state.players){
+      if(p.charge||p.beam){
+        if(!effects.has(p.id)){
+          const e=skyEffects(maps,lightMap);effects.set(p.id,e);root.add(e.root);
+        }
+        const e=effects.get(p.id);e.root.visible=true;e.update(p,p.id===me,time);
+      }
       if(p.id!==me){
         const key=p.id;
         if(!avatars.has(key)){
@@ -124,7 +136,9 @@ export function arenaView(scene,radar,lightMap){
       if(o.isMesh)o.geometry.dispose();
       if(o.material)materials.add(o.material);
     });
-    for(const mat of materials){if(mat.map!==lightMap)mat.map?.dispose();mat.dispose();}
+    const textures=new Set(maps);
+    for(const mat of materials){if(mat.map&&mat.map!==lightMap)textures.add(mat.map);mat.dispose();}
+    for(const map of textures)map.dispose();
   }
-  return {draw,dispose};
+  return {draw,dispose,maps};
 }

@@ -30,10 +30,10 @@ test('Reject invalid inputs and normalize movement and pitch',()=>{
     assert.equal(controls({...fire,pitch:x}),null);
   }
   assert.deepEqual(controls({x:3,d:4,yaw:0,pitch:10,fire:1,score:8}),
-    {x:.6,d:.8,yaw:0,pitch:1.37,fire:false,flame:false,ward:false,jump:false,run:false});
+    {x:.6,d:.8,yaw:0,pitch:1.37,fire:false,hold:false,flame:false,ward:false,jump:false,run:false});
 });
 
-test('One point on a ranged hit, cooldown, protected respawn and rematch',()=>{
+test('Four ranged hits earn one point, cooldown, protected respawn and rematch',()=>{
   const game=match(),[a,b]=game.players;
   game.time=ROUND;
   shot(game);shot(game);
@@ -42,10 +42,15 @@ test('One point on a ranged hit, cooldown, protected respawn and rematch',()=>{
   assert.equal(a.x,-37);
   run(game,.4);
   assert.equal(game.orbs.length,0);
+  assert.equal(a.score,0);
+  assert.equal(b.hp,90);
+  for(let n=0;n<3;n++){shot(game);run(game,.45);}
   assert.equal(a.score,1);
+  assert.equal(b.hp,0);
   assert.ok(b.dead>0);
   run(game,2);
   assert.equal(b.dead,0);
+  assert.equal(b.hp,120);
   assert.ok(b.shield>0&&battleWalk(b.x,b.d));
   Object.assign(b,{x:-37,d:87});
   shot(game);run(game,.5);
@@ -74,6 +79,7 @@ test('Orbs respect aim, terrain, trees, and departing players',()=>{
   shot(game,{...fire,yaw:Math.PI/2});run(game,.5);
   assert.equal(a.score,0);
   assert.equal(game.orbs.length,0);
+  assert.equal(b.hp,120);
   shot(game);assert.equal(game.orbs.length,1);
   game.players=[b,player(2,'new')];run(game,.1);
   assert.equal(game.orbs.length,0);
@@ -82,6 +88,7 @@ test('Orbs respect aim, terrain, trees, and departing players',()=>{
 test('Simultaneous hits allow both players to score',()=>{
   const game=match(),[a,b]=game.players;
   game.time=ROUND;
+  a.hp=b.hp=30;
   tick(game,new Map([[0,fire],[1,{...fire,yaw:Math.PI}]]),.1);
   run(game,.5);
   assert.deepEqual([a.score,b.score],[1,1]);
@@ -95,6 +102,7 @@ test('Jumping avoids a passing orb and the player lands again',()=>{
   assert.ok(b.lift>1.2);
   run(game,.65);
   assert.equal(b.lift,0);
+  assert.equal(b.hp,120);
   assert.equal(a.score,0);
 });
 
@@ -116,7 +124,8 @@ test('Five distinct fireballs share one cast and respect cooldown, even with sta
   assert.equal(a.shots,1);
   run(game,.6,new Map([[0,{...fan,fire:false}]]));
   assert.equal(a.shots,1);
-  assert.equal(a.score,1);
+  assert.equal(a.score,0);
+  assert.equal(game.players[1].hp,100);
   run(game,4.5);shot(game,fan);
   assert.equal(a.shots,2);
   assert.ok(a.flameCD>4.9);
@@ -134,7 +143,7 @@ test('Ice ward absorbs incoming magic, expires and cannot be renewed immediately
   tick(game,new Map([[0,{...fire,flame:true}],[1,shield]]),.05);
   assert.equal(b.ward,0);
   run(game,.5);
-  assert.equal(a.score,1);assert.ok(b.dead>0);
+  assert.equal(a.score,0);assert.equal(b.hp,100);
   assert.equal(controls({...shield,flame:1,ward:'yes'}).ward,false);
 });
 
@@ -147,4 +156,65 @@ test('Countdown and death reject spells, rematch resets ability timers',()=>{
   assert.ok(p.flameCD>0&&p.ward>0&&!p.shield);
   const fresh=start(game.players,0).players[0];
   assert.equal(fresh.flameCD+fresh.wardCD+fresh.ward,0);
+});
+
+const hold={...fire,fire:false,hold:true,pitch:-.19};
+const release={...fire,pitch:hold.pitch};
+const charge=(game,seconds)=>run(game,seconds,new Map([[0,hold]]));
+
+test('Aerial sigil strikes multiple players, then the caster lands and cools down',()=>{
+  const game=match(3),[a,b,c]=game.players;
+  game.time=ROUND;
+  Object.assign(c,{x:b.x+2,d:b.d});
+  charge(game,1.4);
+  assert.equal(a.lift,3.6);
+  assert.equal(a.shots,0);
+  shot(game,release);
+  assert.equal(a.beam.radius,4);
+  assert.deepEqual([b.hp,c.hp,a.damage,a.score],[45,45,150,0]);
+  assert.ok(a.sealCD>3.9);
+  charge(game,1);
+  assert.deepEqual([a.lift,a.charge,a.beam],[0,0,null]);
+  shot(game);
+  assert.equal(a.spell,'star');
+});
+
+test('Short press fires a star, cancelled hold lands without casting, sustained hold fires once',()=>{
+  const game=match(),a=game.players[0];
+  game.time=ROUND;
+  charge(game,.15);shot(game);
+  assert.equal(a.spell,'star');
+  charge(game,.7);
+  assert.ok(a.lift>0);
+  run(game,1);
+  assert.deepEqual([a.lift,a.charge,a.shots],[0,0,1]);
+  charge(game,4.8);shot(game,release);
+  assert.equal(a.shots,2);
+  assert.equal(a.spell,'seal');
+  assert.equal(a.lift,0);
+});
+
+test('Ward absorbs an aerial beam and partial charge deals less damage',()=>{
+  const game=match(),[a,b]=game.players;
+  game.time=ROUND;
+  charge(game,1.35);
+  tick(game,new Map([[0,release],[1,{...fire,fire:false,ward:true}]]),.05);
+  assert.equal(a.beam.absorbed,true);
+  assert.equal(b.hp,120);
+  run(game,4.2);
+  charge(game,.6);
+  shot(game,{...fire,pitch:-.08});
+  assert.ok(b.hp>45&&b.hp<120);
+});
+
+test('Airborne movement remains within town and buildings block the beam',()=>{
+  const game=match(),[a,b]=game.players;
+  game.time=ROUND;
+  charge(game,1.4);
+  run(game,2,new Map([[0,{...hold,x:1}]]));
+  assert.ok(a.x>-37&&battleWalk(a.x,a.d)&&a.lift===3.6);
+  Object.assign(b,{x:-15,d:a.d});
+  shot(game,{...release,yaw:Math.PI/2,pitch:-.25});
+  assert.ok(a.beam.end.x<b.x-4);
+  assert.equal(b.hp,120);
 });

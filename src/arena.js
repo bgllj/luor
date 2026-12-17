@@ -4,6 +4,8 @@ import {slide,floorAt,nextTurn} from './explore.js';
 export const LIMIT=4, ROUND=90, COOLDOWN=.44, SPEED=48;
 export const FLAME_CD=5,WARD_CD=8,WARD_TIME=1.6;
 export const colors=['#ffca68','#66e4ed','#ff8ea4','#bda0ff'];
+export const MAX_HP=120,CHARGE_TIME=1.25,CAST_THRESHOLD=.55,ASCEND=.22,MAX_HOLD=4,SEAL_CD=4;
+export const chargeRatio=t=>Math.max(0,Math.min(1,(t-ASCEND)/(CHARGE_TIME-ASCEND)));
 const TAG_RADIUS=.46;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const ground=p=>floorAt(p.x,p.d)+p.lift;
@@ -12,7 +14,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 export function player(id,name){
   const [x,d]=townStarts[id];
   return {id,name,x,d,town:true,yaw:Math.atan2(plaza.x-x,plaza.d-d),pitch:-.032,score:0,shield:0,cool:0,
-    dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
+    hp:MAX_HP,damage:0,charge:0,autoCast:false,sealCD:0,beam:null,dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
 }
 
 export function start(players,weather){
@@ -24,7 +26,7 @@ export function controls(data){
   if(!data||![data.x,data.d,data.yaw,data.pitch].every(Number.isFinite))return null;
   const size=Math.max(1,Math.hypot(data.x,data.d));
   return {x:data.x/size,d:data.d/size,yaw:data.yaw%(2*Math.PI),pitch:clamp(data.pitch,-1.34,1.37),
-    fire:data.fire===true,flame:data.flame===true,ward:data.ward===true,jump:data.jump===true,run:data.run===true};
+    fire:data.fire===true,hold:data.hold===true,flame:data.flame===true,ward:data.ward===true,jump:data.jump===true,run:data.run===true};
 }
 
 function respawn(p,players){
@@ -38,7 +40,7 @@ function respawn(p,players){
   }
   const best=candidates.filter(q=>battleWalk(q.x,q.d)).sort((a,b)=>cost(a)-cost(b))[0];
   const target=rivals.sort((a,b)=>distance(a,best)-distance(b,best))[0];
-  Object.assign(p,best,{shield:2,cool:0,ward:0,dead:0,lift:0,rise:0,revivals:p.revivals+1});
+  Object.assign(p,best,{shield:2,cool:0,ward:0,hp:MAX_HP,charge:0,autoCast:false,beam:null,dead:0,lift:0,rise:0,revivals:p.revivals+1});
   if(target){
     p.yaw=Math.atan2(target.x-p.x,target.d-p.d);
     p.pitch=Math.atan2(ground(target)-ground(p)-.6,distance(p,target));
@@ -60,17 +62,59 @@ function launch(state,p,flame){
   }
 }
 
+// The host traces the beam against the same cover as ordinary magic.
+// Sample the last unobstructed point so splash cannot pass through a wall.
+function castSeal(p,players,pending){
+  const power=chargeRatio(p.charge),forward=Math.cos(p.pitch);
+  const dx=forward*Math.sin(p.yaw),dd=forward*Math.cos(p.yaw),dy=Math.sin(p.pitch);
+  const origin={x:p.x,d:p.d,y:ground(p)+1.63};
+  let end=origin,absorbed=false;
+  for(let i=1;i<=560;i++){
+    const x=origin.x+dx*i*.125,d=origin.d+dd*i*.125,y=origin.y+dy*i*.125;
+    if(stopsOrb(x,d,y))break;
+    end={x,d,y};
+    const hit=players.find(q=>q!==p&&!q.dead&&!q.shield&&
+      Math.hypot(x-q.x,d-q.d,y-clamp(y,ground(q)+.43,ground(q)+1.48))<(q.ward?.88:.61));
+    if(hit){absorbed=!!hit.ward;break;}
+  }
+  const radius=2+power*2;
+  p.beam={origin,end,radius,age:0,absorbed};
+  p.spell='seal';p.shots++;p.cool=COOLDOWN;p.sealCD=SEAL_CD;p.shield=0;
+  if(absorbed)return;
+  for(const q of players){
+    if(q===p||q.dead||q.shield||q.ward)continue;
+    const x=q.x-end.x,d=q.d-end.d,y=ground(q)+1-end.y;
+    const length=Math.hypot(x,d,y);
+    if(length>radius)continue;
+    let clear=true;
+    for(let r=.12;r<length;r+=.12){
+      if(stopsOrb(end.x+x*r/length,end.d+d*r/length,end.y+y*r/length)){clear=false;break;}
+    }
+    if(clear)pending.push({target:q,owner:p,amount:Math.round(36+39*power)});
+  }
+}
+
 function move(p,input,dt){
   p.shield=Math.max(0,p.shield-dt);p.cool=Math.max(0,p.cool-dt);
+  p.sealCD=Math.max(0,p.sealCD-dt);
   p.flameCD=Math.max(0,p.flameCD-dt);
   p.wardCD=Math.max(0,p.wardCD-dt);
   p.ward=Math.max(0,p.ward-dt);
   if(input){
     p.yaw=input.yaw;p.pitch=input.pitch;
-    const step=(input.run?8.8:5.4)*dt;
+    const step=(p.charge>ASCEND?4.3:input.run?8.8:5.4)*dt;
     const next=slide(p.x,p.d,input.x*step,input.d*step,battleWalk);
     p.x=next.x;p.d=next.d;
     if(input.jump&&!p.lift)p.rise=7.8;
+  }
+  if(p.charge>ASCEND){
+    const t=chargeRatio(p.charge);
+    const goal=3.6*t*t*(3-2*t);
+    if(p.lift<=goal||t===1){
+      p.rise=(goal-p.lift)/dt;
+      p.lift=goal;
+      return;
+    }
   }
   p.rise-=17*dt;
   p.lift=Math.max(0,p.lift+p.rise*dt);
@@ -78,7 +122,8 @@ function move(p,input,dt){
 }
 
 function advance(state,inputs,dt){
-  const {players}=state;
+  const {players}=state,pending=[],casts=[];
+  for(const p of players)if(p.beam&&(p.beam.age+=dt)>.64)p.beam=null;
   for(const p of players){
     if(p.dead){
       p.dead-=dt;
@@ -86,16 +131,34 @@ function advance(state,inputs,dt){
       continue;
     }
     const cmd=inputs.get(p.id);
+    // Hold is a continuous input. Only a real release may cast early.
+    if(!cmd?.hold&&!cmd?.fire)p.autoCast=false;
+    const release=cmd?.fire&&!p.autoCast;
+    if(cmd?.hold&&!p.sealCD&&!p.autoCast&&!release)p.charge+=dt;
+    else if(!release){
+      if(p.charge>ASCEND)p.rise=0;
+      p.charge=0;
+    }
+    if(p.charge>ASCEND)p.shield=0;
     move(p,cmd,dt);
     if(cmd?.ward&&!p.wardCD){
       p.ward=WARD_TIME;p.wardCD=WARD_CD;p.shield=0;
     }
-    if(cmd?.flame&&!p.flameCD)launch(state,p,true);
-    else if(cmd?.fire&&!p.cool)launch(state,p,false);
+    if(p.charge>=MAX_HOLD||(release&&p.charge>=CAST_THRESHOLD)){
+      p.autoCast=!release;
+      casts.push(p);
+    }else if(cmd?.flame&&!p.flameCD)launch(state,p,true);
+    else if(release&&!p.cool)launch(state,p,false);
+    if(release&&p.charge<CAST_THRESHOLD){
+      if(p.charge>ASCEND)p.rise=0;
+      p.charge=0;
+    }
+  }
+  for(const p of casts){
+    castSeal(p,players,pending);p.charge=0;p.rise=0;
   }
   const targets=players.filter(p=>!p.dead&&!p.shield).map(p=>({p,base:ground(p)}));
   // Resolve tags together so two players can score in the same instant.
-  const tagged=new Map();
   state.orbs=state.orbs.filter(orb=>{
     const owner=players.find(p=>p.id===orb.owner);
     if(!owner||(orb.life-=dt)<=0)return false;
@@ -107,14 +170,19 @@ function advance(state,inputs,dt){
       const vertical=orb.y-clamp(orb.y,base+.43,base+1.48);
       if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<radius){
         if(p.ward)return false;
-        if(!tagged.has(p))tagged.set(p,owner);
+        pending.push({target:p,owner,amount:orb.spell==='flame'?20:30});
         return false;
       }
     }
     return true;
   });
-  for(const [target,owner] of tagged){
-    target.dead=2;target.lift=target.rise=0;owner.score++;
+  for(const {target,owner,amount} of pending){
+    if(target.dead)continue;
+    owner.damage+=Math.min(amount,target.hp);
+    target.hp=Math.max(0,target.hp-amount);
+    if(!target.hp){
+      target.dead=2;target.charge=target.lift=target.rise=0;owner.score++;
+    }
   }
 }
 
@@ -140,9 +208,11 @@ export function practiceInput(bot,target,time){
   const heading=waypoint?Math.atan2(waypoint.x-bot.x,waypoint.d-bot.d):yaw;
   const sway=.085*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
   const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;
+  const floating=t>8&&t%13<1.48&&!waypoint&&r<24&&!target.dead;
   return {x:Math.sin(heading)*speed+Math.cos(heading)*side,d:Math.cos(heading)*speed-Math.sin(heading)*side,
     yaw:yaw+sway,pitch,
     flame:!waypoint&&!target.dead&&r<20&&t>6&&t%9<.15,
     ward:r<18&&t>4&&t%12<.15,
-    fire:!waypoint&&!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
+    hold:floating,fire:!floating&&!waypoint&&!target.dead&&r<38&&
+      (bot.charge>=CAST_THRESHOLD||t>2&&t%1.55<.22),run:r>28};
 }

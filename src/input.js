@@ -13,9 +13,9 @@ export function bindGesture(element, {begin,move,end,allowPointer=()=>true}){
     owner.x=x;owner.y=y;
     if(dx||dy)move(x,y,dx,dy,owner.touch);
   }
-  function stop(){
+  function stop(cancelled=true){
     if(!owner)return;
-    owner=null;end();
+    owner=null;end(!!cancelled);
   }
   const native='ontouchstart' in window;
   if(native){
@@ -33,7 +33,7 @@ export function bindGesture(element, {begin,move,end,allowPointer=()=>true}){
         const id='t'+f.identifier;
         if(owner?.id!==id)continue;
         if(type==='touchend')update(id,f.clientX,f.clientY);
-        stop();
+        stop(type!=='touchend');
       }
     },{passive:true});
   }
@@ -49,7 +49,7 @@ export function bindGesture(element, {begin,move,end,allowPointer=()=>true}){
     window.addEventListener(event,e=>{
       if(owner?.id!==e.pointerId)return;
       if(event==='pointerup')update(e.pointerId,e.clientX,e.clientY);
-      stop();
+      stop(event!=='pointerup');
     });
   }
   window.addEventListener('blur',stop);
