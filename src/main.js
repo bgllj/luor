@@ -162,8 +162,9 @@ async function main(){
     drawChart($('chart'),weather,px,d,yaw,jump);
   }
   $('aerial').onclick=()=>{setMode('aerial');updateMirror=true;};
-  $('land').onclick=()=>{cam.position.y=sailing?1.46:floorAt(px,d,weather)+1.63;setMode('game');updateMirror=true;};
+  $('land').onclick=()=>{cam.near=.043;cam.far=2400;cam.updateProjectionMatrix();cam.position.y=sailing?1.46:floorAt(px,d,weather)+1.63;setMode('game');updateMirror=true;};
   function setMode(m){
+    if(mode==='aerial'&&m!=='aerial'){cam.near=.043;cam.far=2400;cam.updateProjectionMatrix();}
     $('land').hidden=m!=='aerial';
     mode=m;
     if(mode!=='game'){fps.release();releaseFire();duel?.resetInput();}
@@ -521,8 +522,9 @@ async function main(){
     const dt=Math.min(.12,Math.max(.001,(now-prev)*.001));prev=now;
     if(mode==='aerial'){
       t+=dt;
-      const elevation=Math.max(333,395/cam.aspect)/Math.tan(cam.fov*Math.PI/360);
-      cam.position.set(0,elevation,250+elevation*.37);cam.lookAt(0,0,250);
+      const elevation=Math.max(305,424/cam.aspect)/Math.tan(cam.fov*Math.PI/360);
+      cam.near=2;cam.far=Math.max(2400,elevation*2.2);cam.updateProjectionMatrix();
+      cam.position.set(0,elevation,238+elevation*.48);cam.lookAt(0,0,238);
       air(t,dusk);world.update(t,dusk,false,false,cam.position,quality);
       water(cam,t,dusk,updateMirror,quality);updateMirror=false;renderer.render(scene,cam);
     }else if(first||mode==='game'||mode==='camera'){

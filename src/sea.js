@@ -52,7 +52,7 @@ vec3 sky(vec3 d, float detail, float blur) {
     float tint=1.-smoothstep(.25,.94,dusk);
     float overcast=texture2D(clouds,uv+vec2(.17+.00034*time,.053),blur+2.1).r;
     float cloud=(lum-.7)*.27+(overcast-.65)*.32;
-    vec3 outColor;
+    vec3 outColor=vec3(0.);
     if(weather>1.5){
       vec3 fog=mix(vec3(.74,.82,.81),vec3(.94,.94,.859),haze*.85);
       outColor=mix(fog,vec3(.277,.436,.489)+cloud,veil);
@@ -238,7 +238,8 @@ export function ocean(scene, cloudMap, renderer,climate) {
         }else sea=mix(sea,mix(deep,land,weather>1.5?.94:.79),alpha*.95);
         if(weather<.5){
           float edge=min(340.-abs(world.x),250.-abs(world.z-250.));
-          float foam=1.-smoothstep(.25,1.85,abs(edge+5.45+.54*sin(time*1.5+world.x*.5)+w2.x*1.45));
+          float extra=abs(world.x)<52.&&world.z<0.?0.:2.4+1.5*sin(world.x*.09-world.z*.14)+.79*sin(world.x*.37+world.z*.31);
+          float foam=1.-smoothstep(.25,1.85,abs(edge+extra+5.45+.54*sin(time*1.5+world.x*.5)+w2.x*1.45));
           sea=mix(sea,vec3(.98,.88,.73),foam*(.41+w3.x*.39));
         }
         sea=mix(sea,c*.87,smoothstep(155.,1250.,dist)*.48);
@@ -262,6 +263,10 @@ export function ocean(scene, cloudMap, renderer,climate) {
     shared.sun.value.set(Math.sin(SUN_AZ)*Math.cos(el),Math.sin(el),-Math.cos(SUN_AZ)*Math.cos(el));
     const campus=climate.weather.value===0;
     const inland=campus&&camera.position.y<12&&camera.position.z>52&&camera.position.z<452&&Math.abs(camera.position.x)<292;
+    // The mirror is below the horizon and completely hidden by land away from shore and ponds.
+    const {x,z}=camera.position;
+    const dry=inland&&Math.abs(z-81)>52&&Math.hypot(x-150,z-305)>96&&Math.hypot(x+133,z-404)>86&&Math.hypot(x,z-155)>70;
+    if(dry&&t-last<.22&&quality!=='ultra')return;
     const interval=quality==='smooth'?.083:.033;
     if(campus&&last>=0&&t-last<(inland?interval:interval*.5)&&quality!=='ultra')return;
     if(refresh || last<0 || t-last>.14 || Math.abs(dusk-lastDusk)>.02){

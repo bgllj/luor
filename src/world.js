@@ -512,6 +512,8 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
     const weather=env.weather.value;
     campus.visible=!weather;oldShore.visible=!!weather;
     town.visible=!!weather&&(battle||hasTown(weather));coast.visible=!!weather&&!town.visible;sails.visible=!weather;
+    const overhead=!weather&&position.y>180;
+    mountains.visible=!overhead;
     mountains.position.set(weather?0:position.x,0,weather?0:position.z);
     scene.fog.density=.00275;
     if(weather){
@@ -529,15 +531,18 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       sun.color.setHex(0xffcf99);sun.intensity*=.72;
       ambient.color.setHex(0xe1e6ff).lerp(new T.Color(0x8781b9),dusk);
       ambient.groundColor.setHex(0xbeb0bd);ambient.intensity=1.82-1.28*dusk;
-      scene.fog.color.setHex(0xffc49f).lerp(darkFog,dusk);scene.fog.density=.00192;
+      scene.fog.color.setHex(0xffc49f).lerp(darkFog,dusk);scene.fog.density=overhead?.00026:.00192;
     }
     if(town.visible)village(t,dusk,weather===0,battle);
     const nearMarket=battle||(!weather&&position?.x<-9&&position.z<-51&&position.z>-105);
-    const cx=Math.round(position.x/20)*20,cz=Math.round(position.z/20)*20;
-    const zone=!weather?'campus:'+cx+':'+cz+':'+quality:battle?'match':nearMarket?'market':'pier';
+    const cx=Math.round(position.x/20)*20,cz=overhead?250:Math.round(position.z/20)*20;
+    const zone=overhead?'overview':!weather?'campus:'+cx+':'+cz+':'+quality:battle?'match':nearMarket?'market':'pier';
     if(zone!==shadowZone){
       shadowZone=zone;
-      if(!weather){
+      if(overhead){
+        sun.target.position.set(0,0,250);
+        Object.assign(shadow.camera,{left:-425,right:425,top:188,bottom:-188,near:1,far:1400});
+      }else if(!weather){
         sun.target.position.set(cx,2,cz);
         Object.assign(shadow.camera,{left:-59,right:59,top:41,bottom:-35,near:1,far:312});
       }else if(nearMarket){
@@ -547,7 +552,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
         sun.target.position.set(0,0,-24);
         Object.assign(shadow.camera,{left:-15,right:15,top:12,bottom:-12,near:10,far:96});
       }
-      sun.position.copy(sun.target.position).add(weather?V(21,10,-54):V(44,53,-135));
+      sun.position.copy(sun.target.position).add(weather?V(21,10,-54):overhead?V(180,210,-560):V(44,53,-135));
       shadow.intensity=!weather?.73:nearMarket?.78:1;
       const res=!weather&&quality==='smooth'?1024:2048;
       if(shadow.mapSize.x!==res){shadow.mapSize.set(res,res);shadow.map?.dispose();shadow.map=null;}

@@ -80,7 +80,10 @@ export function buildCampus(root,env,wood,rock){
     const x=p.getX(i),d=-p.getZ(i),edge=min(340-abs(x),250-abs(d+250));
     const bank=wet(x,d),sand=edge<1||bank||wet(x,d,2);
     let y=campusHeight(x,d);
-    if(edge<0)y=deck+edge*(.27+.045*sin(x*.15+d*.11));
+    if(edge<0){
+      const reach=abs(x)<52&&d>0?0:2.4+1.5*sin(x*.09+d*.14)+.79*sin(x*.37-d*.31);
+      y=deck+min(0,edge+reach)*.27;
+    }
     if(bank)y=wet(x,d,-1.5)?-1.32:-.21;
     p.setY(i,y);color.set(sand?0xd9b483:0x829653).multiplyScalar(.82+.11*sin(x*.22)*cos(d*.16)+rand()*.2);
     colors.push(color.r,color.g,color.b);
@@ -102,6 +105,7 @@ export function buildCampus(root,env,wood,rock){
     if(d===-13){
       for(let k=-w/2;k<w/2;k+=2){const t=campusHeight(k,d)-deck;box(boards,0xb9875b,k+1,t+.015,d,2,.13,h);}
     }else box(type==='wood'?boards:asphalt,road?0x646476:type==='garden'?0x85985c:type==='parking'?0x807d80:0xd5bfa2,x,y-.055,d,w,.11,h,a);
+    if(type==='parking')for(let i=-3;i<=3;i++)box(stone,0xffedcd,x+i*4,.043,d-10,.11,.018,7,0,92);
     if(!road)continue;
     for(let k=-w/2+4;k<w/2-1;k+=7){const [X,D]=offset(r,k,0);box(stone,0xf3dca0,X,.062,D,3,.014,.135,a,155);}
     for(const s of [-1,1]){
@@ -113,10 +117,22 @@ export function buildCampus(root,env,wood,rock){
       }
     }
   }
+  for(let x=-33;x<=33;x+=3)for(let d=-339;d<=-296;d+=3){
+    if(Math.abs(x)>15&&Math.abs(d+320)>18)continue;
+    box(stone,0x978574,x,.031,d,2.99,.012,.032,0,78);box(stone,0x978574,x-1.49,.031,d+1.5,.032,.012,3,0,78);
+  }
   for(const x of [-221,-78,-20,20,81,119,192])for(const s of [-1,1])for(let j=-4;j<=4;j++)box(stone,0xf3eada,x+j*.92,.072,-344+s*7,.53,.015,3.7,0,125);
   for(const x of [-80,-39,9,43,78,145,202])pole(steel,0x494757,x,.069,-342,.72,.02,.72,0,75);
   for(const x of [-38,0,38])box(boards,0xb98963,x,-.145,1.8,3.3,.29,5.5);
   for(const r of bridges)box(boards,0xce9969,r.x,-.12,r.d,r.w,.38,r.h);
+  // Small rocky islands outside the playable bay.
+  for(const [X,D] of [[-214,197],[198,221],[-486,-198],[537,-364],[305,-678]]){
+    for(let i=0;i<32;i++){
+      const w=18+rand()*32,u=(rand()-.5)*116,v=(rand()-.5)*58,H=(1-Math.abs(u)/72)*w;
+      ball(stone,0x665a60,X+u,-3,D+v,w,H,w*.82,rand()*PI);
+      ball(stone,0x46573f,X+u,H*.24,D+v,w*.83,H*.61,w*.72,rand()*PI);
+    }
+  }
   const lib={root,rand,mesh,canvas,add,box,ball,pole,wheel,ao,stone,light,steel,glass,boards};
   architecture(lib);const animate=furniture(lib);
   const leafMap=canvas(128,128,c=>{

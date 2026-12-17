@@ -87,6 +87,12 @@ export function architecture(lib){
     for(const s of [-1,1])b(s*span,Y/2,-h/2-depth+.45,.51,Y,.51,ivory);
     b(0,Y+.14,-h/2-depth*.5,span*2+1.6,.28,depth,hall?bronze:ink);b(0,Y-.045,-h/2-depth+.1,span*2+.86,.06,.09,0xffd98f,light);
     for(let i=0;i<3;i++)b(0,.025+i*.034,-h/2-depth+.82+i*.44,span*2-.25,.07,depth+.4-i*.88,0xc8b8a6);
+    if(k==='class'){
+      for(const side of [-1,1]){
+        b(side*(w/2-1),H/2,-h/2-.77,.6,H,1.56,ivory);
+        for(let j=0;j<10;j++)b(side*(w/2-1.96),.03+j*.026,-h/2-4+j*.31,1.98,.075+j*.04,.33,ivory,stone,80);
+      }
+    }
     const [X,D]=offset(r,0,-h/2-depth-.03);
     sign(lib,r.name,X,Y+.62,D,min(8,span*1.65),1.22,a,hall?'#803d2d':'#253e4d');
     if(k==='hall'&&open){

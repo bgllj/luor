@@ -3,15 +3,15 @@ import {campusWalk} from './campus.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 const edges=new Map();
 const key=(x,d)=>x*1024+d;
-function clear(a,b){
-  const n=Math.ceil(dist(a,b)/.17);
-  for(let i=1;i<=n;i++)if(!campusWalk(a.x+(b.x-a.x)*i/n,a.d+(b.d-a.d)*i/n))return false;
+function clear(a,b,margin=.11){
+  const n=Math.ceil(dist(a,b)/.1);
+  for(let i=1;i<=n;i++)if(!campusWalk(a.x+(b.x-a.x)*i/n,a.d+(b.d-a.d)*i/n,margin))return false;
   return true;
 }
 function snap(p){
   let best,r=6;
   for(let x=Math.round(p.x/2)*2-4;x<=p.x+4;x+=2)for(let d=Math.round(p.d/2)*2-4;d<=p.d+4;d+=2){
-    const q={x,d};if(dist(p,q)<r&&clear(p,q)){r=dist(p,q);best=q;}
+    const q={x,d};if(dist(p,q)<r&&clear(p,q,0)){r=dist(p,q);best=q;}
   }
   return best;
 }

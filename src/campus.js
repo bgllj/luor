@@ -8,8 +8,8 @@ export const plaza={x:0,d:-321};
 export const starts=[[0,-332],[0,-310],[-11,-321],[11,-321]];
 export const places=[gate,...[
   ['hall','行政楼',-8,-325,.21,.2],['library','图书馆',-51,-431,-.35,.21],
-  ['field','运动场',145,-399,1.53,.035],['lake','天鹅湖',143,-329,.43,.024],
-  ['school','教学区',-64,-254,.73,.21],['dorm','宿舍区',234,-245,-.14,.12],
+  ['field','运动场',153,-432,.92,-.042],['lake','天鹅湖',143,-329,.43,.024],
+  ['school','教学区',-61,-263,.86,.24],['dorm','宿舍区',249,-250,-.29,.12],
   ['art','艺术楼',-245,-420,-.32,.15],['garden','会议中心',-12,-203,.52,.15],
   ['hill','后山',-146,-26,2.83,-.08],['pier','观景台',0,50,.31,-.032],
   ['cafe','商业街',219,-362,.15,.07]
@@ -44,9 +44,9 @@ function path(x,d,X,D,w=9,type='road'){
 }
 function square(x,d,w,h,type='stone'){paving.push({...rect(x,d,w,h),type});}
 for(const [d,x,X] of [[-466,-309,317],[-344,-312,317],[-269,-275,-104],[-255,86,310],[-206,-285,312],[-92,-267,205],[-71,-250,150],[-29,-212,150]])path(x,d,X,d);
-for(const [x,d,D] of [[-313,-466,-270],[-221,-466,-71],[-179,-340,-95],[-78,-344,-29],[81,-344,-71],[192,-344,-207],[249,-255,-95],[317,-467,-205],[119,-466,-344],[-20,-466,-344],[20,-466,-344]])path(x,d,x,D);
+for(const [x,d,D] of [[-313,-466,-270],[-221,-466,-71],[-179,-340,-95],[-78,-344,-29],[81,-344,-71],[192,-344,-207],[249,-255,-95],[317,-467,-205],[119,-466,-344],[-20,-457,-344],[20,-457,-344]])path(x,d,x,D);
 path(-313,-270,-285,-206);path(-285,-206,-251,-71);path(312,-206,205,-92);path(0,-343,0,-305,12,'stone');
-for(const x of [-78,81,-220,0]){
+for(const x of [-78,81,-221,0]){
   const r=rect(x,-81.5,x===0?5:11,15);bridges.push(r);
   for(const s of [-1,1])item('rail',x+s*r.w/2,-81.5,.18,15,1.12);
 }
@@ -72,7 +72,7 @@ for(const s of [-1,1]){
   item('rail',149+s*13,-327,23,.18,1.12);
 }
 solid('gateLintel',rect(0,-465,37,4.9),12,8.25);
-item('fountain',0,-379,10,10,.76);item('spire',-147,-306,4,4,10);
+item('fountain',0,-379,10,10,.76);solid('jet',rect(0,-379,1.5,1.5),2.8);item('spire',-147,-306,4,4,10);
 item('bus',-63,-475,10,2,3.2);item('board',28,-441,4,.5,2.6);item('vend',-29,-423,1.3,1,2.1);
 for(const x of [-48,-43,-38,-33])item('car',x,-448,2.1,4.6,1.5);
 for(let i=0;i<9;i++)item(i%3?'bike':'scooter',34+i*1.1,-416,.66,1.8,1.25);
@@ -95,6 +95,11 @@ function block(name,kind,x,d,w,h,floors,a=0,open=false){
       part(s*5,0,1,4,1.15);
     }
   }
+  if(kind==='class')for(const z of [-1,1])for(let i=1;i<floors;i++){
+    const y=i*r.step+(open?2:0);
+    part(0,z*(h/2+.8),w,1.8,y+.32,y+.04);
+  }
+  if(kind==='shop')part(0,-h/2-1.16,w,2.6,3.53,3.24);
   if(kind!=='wing'&&kind!=='shop'){
     const depth=open?4:2.5,span=min(7,w*.34);
     for(const s of [-1,1])part(s*span,-h/2-depth+.45,.5,.5,open?5.7:3.5);
@@ -107,14 +112,14 @@ for(const [i,name] of ['B栋','C栋','D栋'].entries())block(name,'class',(i-1)*
 block('图书馆','glass',-52,-380,33,49,6,0,true);
 block('实验楼','lab',-124,-364,72,21,5);block('招生处','hall',-61,-426,17,22,3);
 block('星空剧场','art',48,-369,32,29,3);block('文澄讲堂','class',50,-438,32,27,3);
-block('体育馆','gym',89,-424,44,51,3);block('医务室','lab',301,-360,23,13,2);
+block('体育馆','gym',89,-424,44,51,3);block('医务室','lab',301,-332,23,13,2);
 block('商业街','shop',240,-329,77,13,2);block('第一食堂','food',252,-289,73,38,3);
 block('会议中心','glass',0,-181,46,24,4,0,true);block('第二食堂','food',-6,-117,59,31,3);
 block('第二图书馆','glass',-152,-174,28,49,5);block('音乐楼','art',-244,-291,25,24,4);
 block('艺术楼','art',-273,-371,54,68,4,0,true);block('国际交流中心','hall',-275,-439,65,32,5);
 block('第三食堂','gym',-248,-237,48,29,2);block('水上训练中心','lab',128,-49,62,21,3);
 for(const [i,x,d] of [[2,-106,-235],[3,-107,-139],[4,-151,-122],[5,-150,-235]])block(i+'教','class',x,d,33,42,5);
-for(const [i,x,d] of [[1,218,-238],[2,281,-238],[3,218,-220],[4,281,-220],[5,219,-184],[6,275,-185],[7,52,-157],[8,112,-157],[9,52,-136],[10,112,-136],[11,52,-111],[12,112,-111],[13,113,-236],[14,161,-236],[15,218,-264],[16,281,-264],[17,-249,-187],[18,-247,-162],[19,-198,-160],[20,-198,-119],[21,-206,-48],[22,-172,-48],[23,-138,-48],[24,-104,-48]])block(i+'栋','dorm',x,d,i>=21?30:36,12,6);
+for(const [i,x,d] of [[1,218,-238],[2,281,-238],[3,218,-220],[4,281,-220],[5,202,-184],[6,257,-185],[7,52,-157],[8,112,-157],[9,52,-136],[10,112,-136],[11,52,-111],[12,112,-111],[13,113,-236],[14,161,-236],[15,209,-263],[16,287,-263],[17,-249,-187],[18,-247,-162],[19,-198,-160],[20,-198,-119],[21,-206,-48],[22,-172,-48],[23,-138,-48],[24,-104,-48]])block(i+'栋','dorm',x,d,i>=21?30:36,12,6);
 for(const x of [110,158])block('教师公寓','home',x,-185,36,19,8);
 export function channel(x){return -81.5+1.45*sin(x*.046);}
 export function wet(x,d,pad=0){
@@ -128,10 +133,10 @@ export function campusHeight(x,d){
   const t=max(0,1-((d+22)/18)**2)*min(1,(abs(x)-49)/38);
   return deck+t*t*(4.2+2.5*cos(x*.055)+sin(x*.22+d*.12));
 }
-export function campusWalk(x,d){
-  if(abs(x)>337||d< -497||d> -1)return false;
-  if(wet(x,d,.94)&&!bridges.some(r=>contains(r,x,d)))return false;
-  for(const r of nearby(x,d))if(r.base<1.85&&contains(r,x,d,.37))return false;
+export function campusWalk(x,d,margin=0){
+  if(abs(x)>337-margin||d< -497+margin||d> -1-margin)return false;
+  if(wet(x,d,.94+margin)&&!bridges.some(r=>contains(r,x,d,-margin)))return false;
+  for(const r of nearby(x,d))if(r.base<1.85&&contains(r,x,d,.37+margin))return false;
   return true;
 }
 export function campusOrb(x,d,y){
@@ -150,6 +155,7 @@ function tree(x,d,kind){
   if(abs(x)<4||wet(x,d,2)||nearby(x,d).some(o=>contains(o,x,d,2.8))||
     buildings.some(o=>contains(o,x,d,2.8))||roads.some(o=>contains(o,x,d,1.5))||
     paving.some(o=>contains(o,x,d,1))||places.some(p=>hypot(x-p.x,d-p.d)<4))return;
+  if(abs(x)<35&&d< -458)return;
   const height=5.6+rand()*5;
   const o=solid('tree',rect(x,d,.52,.52),height+campusHeight(x,d)-deck);
   trees.push({...o,height,kind});
@@ -167,4 +173,4 @@ for(const [x,d] of [[33,-314],[-33,-314],[28,-443],[-28,-443],[129,-324],[186,-3
   item('bench',x,d,2.8,.66,.9);item('bin',x+2.3,d,.7,.67,1.13);
 }
 export const pads=[...starts,...places.slice(0,10).map(p=>[p.x,p.d])];
-for(let x=-310;x<=310;x+=20)for(let d=-475;d<=-15;d+=20)if(campusWalk(x,d))pads.push([x,d]);
+for(let x=-310;x<=310;x+=20)for(let d=-475;d<=-15;d+=20)if(campusWalk(x,d,.25))pads.push([x,d]);
