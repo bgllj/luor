@@ -1,3 +1,4 @@
+import {wand} from './wand.js';
 import * as T from 'three';
 import {COOLDOWN} from './arena.js';
 import {floorAt} from './explore.js';
@@ -113,9 +114,9 @@ export function sunsetTraveller(color,lightMap,playerLabel){
     }
     add(oval(.041,.009,.009),ivory,-.124,.109,-.38,0,0,.23);
   });
-  details(arms,({add,box,limb,loop})=>{
+  details(arms,({add,limb})=>{
     for(const s of [-1,1]){
-      const elbow=v(s*.34,-.207,-.174),hand=s>0?v(.193,-.115,-.353):v(.087,-.099,-.521);
+      const elbow=v(s*.34,-.207,-.174),hand=s>0?v(.193,-.115,-.353):v(-.29,-.27,-.36);
       limb(cloth,v(s*.314,0,0),elbow,.118,.09);
       add(oval(.13,.102,.135),ivory,s*.331,0,-.026);
       add(oval(.133,.032,.137),gold,s*.331,-.039,-.026);
@@ -124,13 +125,22 @@ export function sunsetTraveller(color,lightMap,playerLabel){
       limb(gold,elbow.clone().lerp(hand,.58),elbow.clone().lerp(hand,.7),.094,.089);
       add(oval(.083,.083,.102),ink,...hand.toArray());
     }
-    box(ivory,.177,0,-.464,.182,.154,.404,.029);
-    box(ink,.177,.041,-.58,.146,.112,.319,.023);
-    box(light,.177,.1,-.548,.052,.014,.229);
-    loop(gold,-.734,.085,.016,.177,.028);
   });
-  const pulse=new T.Mesh(oval(.058,.058,.058),light);
-  pulse.position.set(.177,.028,-.757);arms.add(pulse);
+  const staff=wand(lightMap);
+  staff.root.position.set(.193,-.115,-.353);staff.root.scale.setScalar(1.62);
+  arms.add(staff.root);
+  const ward=new T.Mesh(new T.IcosahedronGeometry(1,2),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`varying float rim;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        rim=1.-abs(dot(normalize(normalMatrix*normal),normalize(-p.xyz)));
+        gl_Position=projectionMatrix*p;
+      }`,
+    fragmentShader:`varying float rim;
+      void main(){gl_FragColor=vec4(.28,.75,1.,.075+.88*rim*rim);}`
+  }));
+  ward.position.y=1;ward.scale.set(1.09,1.15,1.01);group.add(ward);
   const tails=[-1,1].map(s=>{
     let parent=joint(torso,'scarf',.092+s*.068,.447,.23);
     return [0,1,2].map(i=>{
@@ -196,7 +206,9 @@ export function sunsetTraveller(color,lightMap,playerLabel){
     arms.rotation.set(clamp(pitch,-.81,.8)-torso.rotation.x+.15*flash+.018*breath,
       .102*swing-turn,.06*swing);
     arms.position.z=.076*flash;
-    pulse.scale.setScalar(1+flash*1.9);
+    staff.root.rotation.set(-1.06-.39*flash+.09*sin(clock*2),0,-.16);
+    staff.update(clock,flash,p.spell==='flame'&&p.cool>0,p.ward>0);
+    ward.visible=p.ward>0;ward.rotation.y=clock*.77;
     tails.forEach((links,j)=>links.forEach((link,i)=>{
       const wave=.14*sin(clock*4.5-i*.97+j)+.085*swing;
       link.rotation.set((i?.21:.81)-(i?.17:.65)*pace+wave-.17*air,

@@ -30,7 +30,7 @@ test('Reject invalid inputs and normalize movement and pitch',()=>{
     assert.equal(controls({...fire,pitch:x}),null);
   }
   assert.deepEqual(controls({x:3,d:4,yaw:0,pitch:10,fire:1,score:8}),
-    {x:.6,d:.8,yaw:0,pitch:1.37,fire:false,jump:false,run:false});
+    {x:.6,d:.8,yaw:0,pitch:1.37,fire:false,flame:false,ward:false,jump:false,run:false});
 });
 
 test('One point on a ranged hit, cooldown, protected respawn and rematch',()=>{
@@ -102,4 +102,49 @@ test('Practice opponent moves and can score',()=>{
   const game=match(),[a,b]=game.players;
   for(let i=0;i<360;i++)tick(game,new Map([[1,practiceInput(b,a,game.time)]]),.05);
   assert.ok(b.score>0);
+});
+
+test('Five distinct fireballs share one cast and respect cooldown, even with star held',()=>{
+  const game=match(),a=game.players[0];
+  game.time=ROUND;
+  const fan={...fire,flame:true};
+  shot(game,fan);
+  assert.equal(game.orbs.length,5);
+  assert.equal(new Set(game.orbs.map(o=>o.id)).size,5);
+  assert.ok(game.orbs.every(o=>o.spell==='flame'));
+  assert.ok(game.orbs[0].vx<0&&game.orbs[4].vx>0);
+  assert.equal(a.shots,1);
+  run(game,.6,new Map([[0,{...fan,fire:false}]]));
+  assert.equal(a.shots,1);
+  assert.equal(a.score,1);
+  run(game,4.5);shot(game,fan);
+  assert.equal(a.shots,2);
+  assert.ok(a.flameCD>4.9);
+});
+
+test('Ice ward absorbs incoming magic, expires and cannot be renewed immediately',()=>{
+  const game=match(),[a,b]=game.players;
+  const shield={...fire,fire:false,ward:true};
+  game.time=ROUND;
+  tick(game,new Map([[0,fire],[1,shield]]),.05);
+  run(game,.6);
+  assert.equal(a.score,0);assert.equal(game.orbs.length,0);
+  assert.ok(b.ward>0&&b.wardCD>7);
+  run(game,1.1);
+  tick(game,new Map([[0,{...fire,flame:true}],[1,shield]]),.05);
+  assert.equal(b.ward,0);
+  run(game,.5);
+  assert.equal(a.score,1);assert.ok(b.dead>0);
+  assert.equal(controls({...shield,flame:1,ward:'yes'}).ward,false);
+});
+
+test('Countdown and death reject spells, rematch resets ability timers',()=>{
+  const game=match(),p=game.players[0],cmd={...fire,flame:true,ward:true};
+  shot(game,cmd);assert.equal(p.wardCD,0);assert.equal(game.orbs.length,0);
+  game.time=ROUND;p.dead=1;
+  shot(game,cmd);assert.equal(p.flameCD,0);assert.equal(p.ward,0);
+  run(game,1);shot(game,cmd);
+  assert.ok(p.flameCD>0&&p.ward>0&&!p.shield);
+  const fresh=start(game.players,0).players[0];
+  assert.equal(fresh.flameCD+fresh.wardCD+fresh.ward,0);
 });

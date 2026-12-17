@@ -473,7 +473,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
   beach(scene,rock);
   const decks=docks.map(site=>pier(scene,wood,normal,lightMap,env,site));
   const shore=buildShore(scene,env,{batch,tex,glow,lightMap,matte,wood,normal,stoneTex,pines,rock});
-  const village=waterTown(town,{batch,tex,glow,lightMap,matte,stoneTex});
+  const village=waterTown(town,{batch,tex,glow,lightMap,matte,stoneTex,wood,env});
   const sun=new T.DirectionalLight(0xffbe73,3.5);
   const ambient=new T.HemisphereLight(0xffe6e3,0xe4af99,1.6);
   sun.position.set(21,10,-78);sun.target.position.set(0,0,-24);
@@ -496,7 +496,9 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
     for(let i=0;i<8;i++) dust.push(glow(g,lightMap,0xffdf6c,0,0,0,.092,1.48));
     return {g,x,d,dust,got:false};
   });
-  function update(t,dusk,showStars,battle=false){
+  // Cache one sun shadow map. Refocus it only on entering or leaving the market.
+  let shadowZone='';
+  function update(t,dusk,showStars,battle=false,position){
     sun.intensity=5.45*(1-T.MathUtils.smoothstep(dusk,.15,.74));
     ambient.color.setHex(0xffdee2).lerp(new T.Color(0x918cce),dusk);
     ambient.groundColor.setHex(0xccc0cf).lerp(new T.Color(0x946a7d),dusk);
@@ -516,6 +518,22 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       ambient.intensity=(rain?2.12:2.24)-late*1.44;
     }else sun.color.setHex(0xffbe73);
     if(town.visible)village(t,dusk,weather===0,battle);
+    const nearMarket=battle||(!weather&&position?.x<-9&&position.z<-51&&position.z>-105);
+    const zone=battle?'match':nearMarket?'market':'pier';
+    if(zone!==shadowZone){
+      shadowZone=zone;
+      if(nearMarket){
+        sun.target.position.set(-37,2,-77);
+        Object.assign(shadow.camera,{left:-32,right:32,top:17,bottom:-12,near:1,far:105});
+      }else{
+        sun.target.position.set(0,0,-24);
+        Object.assign(shadow.camera,{left:-15,right:15,top:12,bottom:-12,near:10,far:96});
+      }
+      sun.position.copy(sun.target.position).add(V(21,10,-54));
+      shadow.intensity=nearMarket?.78:1;
+      shadow.camera.updateProjectionMatrix();
+      renderer.shadowMap.needsUpdate=true;
+    }
     land(dusk);islet(t);boats.forEach(f=>f(t));flock(t);decks.forEach(deck=>deck(t,dusk));
     shore.update(t,dusk);
     stars.forEach(({g,dust,got},i)=>{

@@ -5,13 +5,16 @@ import * as T from 'three';
 const PI=Math.PI;
 const V=(x,y,z)=>new T.Vector3(x,y,z);
 
-export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
+export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex,wood,env}){
   let seed=7843;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
   const group=(x,z,yaw=0)=>{
     const g=new T.Group();g.position.set(x,0,z);g.rotation.y=yaw;root.add(g);return g;
   };
-  const plank=matte(0x342622),trim=matte(0x191d20),wall=matte(0xeee7d7);
+  const grain=wood.clone();grain.repeat.set(.72,.31);
+  const timber=color=>new T.MeshPhongMaterial({color,map:grain,bumpMap:grain,bumpScale:.011,
+    specular:0x403025,shininess:28});
+  const plank=timber(0x98694c),trim=timber(0x4d4440),wall=matte(0xeee7d7);
   // Bake soft eave shadows and stained limewash once for all waterfront facades.
   const plaster=tex(256,256,c=>{
     const shade=c.createLinearGradient(0,0,0,256);
@@ -22,14 +25,33 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     for(let i=0;i<950;i++)c.fillRect((i*107)%257,(i*i*13)%263,1+i%4,2+i%11);
   });
   plaster.colorSpace=T.SRGBColorSpace;
-  const facade=matte(0xfff6ef,{map:plaster});
-  const amber=new T.MeshBasicMaterial({color:0xff892e});
+  const relief=stoneTex.clone();relief.repeat.set(1.8,1.65);
+  const facade=new T.MeshPhongMaterial({color:0xfff6ef,map:plaster,bumpMap:relief,bumpScale:.035,
+    specular:0x151311,shininess:7});
+  const ricePaper=tex(128,128,c=>{
+    const g=c.createRadialGradient(66,81,3,64,76,87);
+    g.addColorStop(0,'#fff8da');g.addColorStop(.57,'#ffdaa1');g.addColorStop(1,'#8c513b');
+    c.fillStyle=g;c.fillRect(0,0,128,128);
+    for(let i=0;i<240;i++){
+      c.fillStyle='#683f2113';c.fillRect(i*73%127,i*139%127,2,1+i%6);
+    }
+  });
+  const amber=new T.MeshBasicMaterial({color:0xffad6b,map:ricePaper});
   const darkTile=matte(0x253237,{side:T.DoubleSide,vertexColors:true});
   const masonry=matte(0x8b9088,{map:stoneTex,side:T.DoubleSide});
-  const lit=new T.MeshBasicMaterial({color:0xffb358}),red=new T.MeshBasicMaterial({color:0xff390f});
+  const silk=tex(192,192,c=>{
+    const g=c.createLinearGradient(0,0,0,192);
+    for(const [q,color] of [[0,'#60121a'],[.2,'#bd1812'],[.52,'#ff6633'],[.83,'#c32310'],[1,'#68151d']])
+      g.addColorStop(q,color);
+    c.fillStyle=g;c.fillRect(0,0,192,192);
+    c.fillStyle='#5313175c';
+    for(let i=0;i<192;i+=12){c.fillRect(0,i,192,1);c.fillRect(i,0,1,192);}
+  });
+  const lit=new T.MeshBasicMaterial({color:0xffd581,map:ricePaper});
+  const red=new T.MeshBasicMaterial({map:silk});
   const lights=[];
   function lantern(g,b,x,y,z,r=.32){
-    b.add(new T.SphereGeometry(r,10,8),red,x,y,z,[0,0,0],[1,1.28,1]);
+    b.add(new T.SphereGeometry(r,18,14),red,x,y,z,[0,0,0],[1,1.28,1]);
     b.cyl(trim,x,y+r*1.68,z,.023,.023,r);
     for(const s of [1,-1])b.cyl(plank,x,y+s*r*1.23,z,.55*r,.55*r,.21*r,8);
     b.cyl(lit,x,y-1.66*r,z,.05,.03,r*.68,6);
@@ -300,24 +322,28 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
       const x=r.x-9,z=-r.d-3.5;
       c.shadowBlur=36;c.shadowColor='#24182a';c.fillStyle='#302630';
       c.fillRect(x,z,18,7);
-      c.shadowBlur=0;c.fillStyle='#211b324f';
-      c.beginPath();c.moveTo(x,z);c.lineTo(x-3,z+8);c.lineTo(x-3,z+15);
-      c.lineTo(x+15,z+15);c.lineTo(x+18,z+7);c.lineTo(x+18,z);c.fill();
+      c.shadowBlur=0;
     }
     for(const r of props){
       c.save();c.translate(r.x,-r.d);c.shadowBlur=13;
       c.fillStyle='#17132680';c.shadowColor='#27181d';
       c.fillRect(-r.w/2,-r.h/2,r.w,r.h);
-      c.shadowBlur=0;c.fillStyle='#27192e58';
-      c.transform(1,0,-.37,1,0,0);
-      if(r.kind==='tree'){
-        c.beginPath();c.ellipse(0,4.1,2.65,3.1,0,0,2*PI);c.fill();
-      }else c.fillRect(-r.w/2,0,r.w,3.7);
       c.restore();
     }
+    for(const d of [62,67,85,90])for(const dx of [-2.4,0,2.4]){
+      const g=c.createRadialGradient(-37+dx,-d,0,-37+dx,-d,2.9);
+      g.addColorStop(0,'#ff973043');g.addColorStop(1,'#ff762200');
+      c.fillStyle=g;c.fillRect(-40+dx,-d-3,6,6);
+    }
+    c.resetTransform();
+    c.globalCompositeOperation='soft-light';c.globalAlpha=.72;
+    for(let i=0;i<6;i++)for(let j=0;j<6;j++)c.drawImage(stoneTex.image,i*256,j*256,256,256);
   });
   flags.anisotropy=4;
-  const road=new T.MeshPhongMaterial({map:flags,shininess:16,specular:0x28201a});
+  // A second, finer rock layer breaks up the grazing reflection on the paving.
+  const grit=stoneTex.clone();grit.repeat.set(13,13);grit.anisotropy=4;
+  const road=new T.MeshPhongMaterial({map:flags,shininess:26,specular:0x625144,
+    specularMap:grit,bumpMap:grit,bumpScale:.028});
   const [square,landing,walk]=streets;
   paving.box(masonry,square.x,.23,-square.d,square.w,2.39,square.h);
   paving.add(new T.PlaneGeometry(46,46),road,square.x,1.44,-square.d,[-PI/2,0,0]);
@@ -347,8 +373,16 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     }
   }
   paving.flush();
-  const streetLife=furnishMarket(market,{batch,tex,matte,plank,lit,lantern});
+  const streetLife=furnishMarket(market,{batch,tex,matte,plank,lit,lantern,timber});
+  market.traverse(o=>{
+    if(!o.isMesh||o.isInstancedMesh)return;
+    o.castShadow=o.material!==road;
+    o.receiveShadow=!o.material.isMeshBasicMaterial;
+  });
   return (time,dusk,sunset,battle)=>{
+    const wet=env.weather.value===2;
+    road.shininess=wet?53:25;
+    road.specular.setHex(wet?0xbacada:0x635449);
     market.visible=sunset||battle;west.visible=!market.visible;
     if(market.visible)streetLife(time,battle);
     boats.forEach(f=>f(time,market.visible));

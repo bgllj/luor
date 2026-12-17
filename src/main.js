@@ -206,7 +206,7 @@ async function main(){
     const width=cam.aspect>=1?3840:Math.round(3840*cam.aspect);
     const height=cam.aspect>=1?Math.round(width/cam.aspect):3840;
     renderer.setSize(width,height,false);
-    world.update(t,dusk,false);water(cam,t,dusk,true,'ultra');
+    world.update(t,dusk,false,false,cam.position);water(cam,t,dusk,true,'ultra');
     renderer.render(scene,cam);
     const result=new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
     resize();renderer.render(scene,cam);
@@ -302,6 +302,8 @@ async function main(){
     if(movement.includes(e.code)&&auto)setAuto(false);
     if(duel.active){
       if(e.code==='Space')duel.leap();
+      if(e.code==='KeyQ')duel.cast('flame');
+      if(e.code==='KeyE')duel.cast('ward');
       if(e.code==='KeyM')toggleSound();
       if(e.code==='KeyR')centerView();
       return;
@@ -491,7 +493,7 @@ async function main(){
 
     if(framing&&Math.abs(yaw-lookX)+Math.abs(pitch-lookY)<.001)framing=false;
     air(t,dusk);
-    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active);
+    world.update(t,dusk,collectStars()&&mode==='game'&&phase==='walk'&&!duel.active,duel.active,cam.position);
     updateMirror=updateMirror||moving||Math.abs(yaw-lookX)+Math.abs(pitch-lookY)>.00025;
     water(cam,t,dusk,updateMirror,quality);updateMirror=false;
   }

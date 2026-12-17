@@ -1,4 +1,4 @@
-import {ROUND,COOLDOWN,colors} from './arena.js';
+import {ROUND,COOLDOWN,colors,FLAME_CD,WARD_CD} from './arena.js';
 import {arenaView} from './arena-view.js';
 import {createSession,nickname} from './room.js';
 import {firstPerson} from './viewmodel.js';
@@ -7,7 +7,7 @@ import sound from './audio.js';
 const $=id=>document.getElementById(id);
 const valid=/^[A-HJ-NP-Z2-9]{6}$/;
 export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,readPref,savePref}){
-  let jump=false,shot=false,held=false;
+  let jump=false,shot=false,held=false,flame=false,ward=false;
   let session,state,me,view,model,last,rosterKey='',feedback=0;
   $('nickname').value=readPref('nickname','');
   function chooseSky(index){
@@ -25,7 +25,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     $('setup').hidden=!!session;
     $('lobby').hidden=!state;
     $('roomClose').hidden=!!state&&!view;
-    $('roomTitle').textContent=view?'对战中':'逐光对决';
+    $('roomTitle').textContent=view?'对战中':'魔法对决';
     $('roomStatus').textContent='';
     if(view)lobby();
   }
@@ -68,7 +68,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }));
     $('lobbyHelp').textContent=playing?'对战仍在进行，打开房间不会暂停计时。':
       players.length<2?'把邀请链接发给朋友，至少 2 人即可开始。':
-      (session.host?'':'等待房主开始。')+'对准对手，按住鼠标左键或「射击」连发。雷达上方是你面朝的方向。';
+      (session.host?'':'等待房主开始。')+'对准对手，按住鼠标左键或「星弹」连续施法。雷达上方是你面朝的方向。';
   }
   function update(next,id){
     state=next;me=id;
@@ -88,13 +88,21 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }
     const hurt=p.dead>last.dead,scored=p.score>last.score;
     $('impact').className=hurt?'hurt':scored?'hit':'';
-    if(p.shots>last.shots)sound.pulse();
+    if(p.shots>last.shots)sound.cast(p.spell);
+    if(p.ward>last.ward)sound.cast('ward');
+    $('battle').classList.toggle('warded',p.ward>0&&!p.dead);
+    for(const [key,cd,max] of [['flame',p.flameCD,FLAME_CD],['ward',p.wardCD,WARD_CD]]){
+      const button=$(key);
+      button.style.setProperty('--charge',(1-cd/max)*360+'deg');
+      button.disabled=!!(cd||p.dead||state.time>ROUND);
+      button.querySelector('span').textContent=key==='ward'&&p.ward?'守护中':cd?cd.toFixed(1):key==='ward'?'冰盾':'焰扇';
+    }
     if(hurt||scored){
       $('guard').textContent=scored?'命中 +1':'被命中';
       feedback=performance.now()+650;
       if(scored)sound.chime(p.score);else sound.land();
     }
-    if(performance.now()>feedback)$('guard').textContent=p.shield?'保护中':'';
+    if(performance.now()>feedback)$('guard').textContent=p.ward?'冰盾 '+p.ward.toFixed(1):p.shield?'保护中':'';
     $('reticle').classList.toggle('hit',performance.now()<feedback&&!p.dead);
     $('reticle').hidden=!!p.dead;
     last={...p};
@@ -123,8 +131,8 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     $('roomStatus').textContent='正在连接…';
     session=createSession({name,code,practice,weather:Number($('arenaSky').value),onError:leave,
       input(){
-        const cmd={...readInput(),fire:shot||held,jump};
-        shot=jump=false;return cmd;
+        const cmd={...readInput(),fire:shot||held,jump,flame,ward};
+        shot=jump=flame=ward=false;return cmd;
       },
       onState(next,id){
         if(!state)$('roomStatus').textContent='';
@@ -132,7 +140,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
       }
     });
   }
-  function resetInput(){held=shot=jump=false;}
+  function resetInput(){held=shot=jump=flame=ward=false;}
   function fire(down){
     held=down;
     if(down&&view&&!last.dead&&state.time<=ROUND)shot=true;
@@ -151,6 +159,13 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   $('arenaButton').onclick=$('pauseBattle').onclick=open;
   $('roomClose').onclick=close;
   $('leaveRoom').onclick=()=>leave();
+  function cast(key){
+    if(!view||last.dead||state.time>ROUND)return;
+    if(key==='flame'&&!last.flameCD)flame=true;
+    if(key==='ward'&&!last.wardCD)ward=true;
+  }
+  $('flame').onclick=()=>cast('flame');
+  $('ward').onclick=()=>cast('ward');
   $('jump').onclick=leap;
   $('copyLink').onclick=async()=>{
     const code=session.room;
@@ -164,12 +179,12 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   window.addEventListener('pagehide',()=>{if(session)leave();});
   const invite=new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
   if(valid.test(invite)){$('roomCode').value=invite;open();}
-  return {open,close,fire,leap,resetInput,
+  return {open,close,fire,leap,cast,resetInput,
     render(renderer,aspect,dt,yaw,pitch){
       model.render(renderer,aspect,last,dt,yaw,pitch,weather());
     },
     get active(){return !!view;},draw(dt,yaw){
-    view.draw(state,me,yaw,dt,weather());
+    view.draw(state,me,yaw,dt);
     return last;
   }};
 }

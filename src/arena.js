@@ -2,6 +2,7 @@ import {plaza,townStarts,townPads,battleWalk,stopsOrb} from './town.js';
 import {slide,floorAt,nextTurn} from './explore.js';
 
 export const LIMIT=4, ROUND=90, COOLDOWN=.44, SPEED=48;
+export const FLAME_CD=5,WARD_CD=8,WARD_TIME=1.6;
 export const colors=['#ffca68','#66e4ed','#ff8ea4','#bda0ff'];
 const TAG_RADIUS=.46;
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
@@ -11,7 +12,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.d-b.d);
 export function player(id,name){
   const [x,d]=townStarts[id];
   return {id,name,x,d,town:true,yaw:Math.atan2(plaza.x-x,plaza.d-d),pitch:-.032,score:0,shield:0,cool:0,
-    dead:0,lift:0,rise:0,shots:0,revivals:0};
+    dead:0,lift:0,rise:0,shots:0,revivals:0,flameCD:0,wardCD:0,ward:0,spell:"star"};
 }
 
 export function start(players,weather){
@@ -23,7 +24,7 @@ export function controls(data){
   if(!data||![data.x,data.d,data.yaw,data.pitch].every(Number.isFinite))return null;
   const size=Math.max(1,Math.hypot(data.x,data.d));
   return {x:data.x/size,d:data.d/size,yaw:data.yaw%(2*Math.PI),pitch:clamp(data.pitch,-1.34,1.37),
-    fire:data.fire===true,jump:data.jump===true,run:data.run===true};
+    fire:data.fire===true,flame:data.flame===true,ward:data.ward===true,jump:data.jump===true,run:data.run===true};
 }
 
 function respawn(p,players){
@@ -37,7 +38,7 @@ function respawn(p,players){
   }
   const best=candidates.filter(q=>battleWalk(q.x,q.d)).sort((a,b)=>cost(a)-cost(b))[0];
   const target=rivals.sort((a,b)=>distance(a,best)-distance(b,best))[0];
-  Object.assign(p,best,{shield:2,cool:0,dead:0,lift:0,rise:0,revivals:p.revivals+1});
+  Object.assign(p,best,{shield:2,cool:0,ward:0,dead:0,lift:0,rise:0,revivals:p.revivals+1});
   if(target){
     p.yaw=Math.atan2(target.x-p.x,target.d-p.d);
     p.pitch=Math.atan2(ground(target)-ground(p)-.6,distance(p,target));
@@ -46,15 +47,24 @@ function respawn(p,players){
   p.spawnYaw=p.yaw;p.spawnPitch=p.pitch;
 }
 
-function launch(state,p){
+function launch(state,p,flame){
   p.shield=0;p.cool=COOLDOWN;p.shots++;
+  p.spell=flame?'flame':'star';
+  if(flame)p.flameCD=FLAME_CD;
   const forward=SPEED*Math.cos(p.pitch);
-  state.orbs.push({id:p.shots*LIMIT+p.id,owner:p.id,x:p.x,y:ground(p)+1.63,d:p.d,
-    vx:forward*Math.sin(p.yaw),vy:SPEED*Math.sin(p.pitch),vd:forward*Math.cos(p.yaw),life:2.5});
+  const spread=flame?2:0;
+  for(let i=-spread;i<=spread;i++){
+    const yaw=p.yaw+i*.092;
+    state.orbs.push({id:(p.shots*LIMIT+p.id)*5+i+2,owner:p.id,spell:p.spell,x:p.x,y:ground(p)+1.63,d:p.d,
+      vx:forward*Math.sin(yaw),vy:SPEED*Math.sin(p.pitch),vd:forward*Math.cos(yaw),life:2.5});
+  }
 }
 
 function move(p,input,dt){
   p.shield=Math.max(0,p.shield-dt);p.cool=Math.max(0,p.cool-dt);
+  p.flameCD=Math.max(0,p.flameCD-dt);
+  p.wardCD=Math.max(0,p.wardCD-dt);
+  p.ward=Math.max(0,p.ward-dt);
   if(input){
     p.yaw=input.yaw;p.pitch=input.pitch;
     const step=(input.run?8.8:5.4)*dt;
@@ -77,7 +87,11 @@ function advance(state,inputs,dt){
     }
     const cmd=inputs.get(p.id);
     move(p,cmd,dt);
-    if(cmd?.fire&&!p.cool)launch(state,p);
+    if(cmd?.ward&&!p.wardCD){
+      p.ward=WARD_TIME;p.wardCD=WARD_CD;p.shield=0;
+    }
+    if(cmd?.flame&&!p.flameCD)launch(state,p,true);
+    else if(cmd?.fire&&!p.cool)launch(state,p,false);
   }
   const targets=players.filter(p=>!p.dead&&!p.shield).map(p=>({p,base:ground(p)}));
   // Resolve tags together so two players can score in the same instant.
@@ -88,9 +102,11 @@ function advance(state,inputs,dt){
     orb.x+=orb.vx*dt;orb.y+=orb.vy*dt;orb.d+=orb.vd*dt;
     if(stopsOrb(orb.x,orb.d,orb.y))return false;
     for(const {p,base} of targets){
-      if(p===owner||Math.abs(p.x-orb.x)>TAG_RADIUS||Math.abs(p.d-orb.d)>TAG_RADIUS)continue;
+      const radius=p.ward?.83:TAG_RADIUS;
+      if(p===owner||Math.abs(p.x-orb.x)>radius||Math.abs(p.d-orb.d)>radius)continue;
       const vertical=orb.y-clamp(orb.y,base+.43,base+1.48);
-      if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<TAG_RADIUS){
+      if(Math.hypot(p.x-orb.x,p.d-orb.d,vertical)<radius){
+        if(p.ward)return false;
         if(!tagged.has(p))tagged.set(p,owner);
         return false;
       }
@@ -125,5 +141,8 @@ export function practiceInput(bot,target,time){
   const sway=.085*Math.sin(t*2.1),side=r<22&&!waypoint ? .38*Math.sin(t*1.7) : 0;
   const speed=waypoint||r>15 ? .75 : r<7 ? -.4 : 0;
   return {x:Math.sin(heading)*speed+Math.cos(heading)*side,d:Math.cos(heading)*speed-Math.sin(heading)*side,
-    yaw:yaw+sway,pitch,fire:!waypoint&&!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
+    yaw:yaw+sway,pitch,
+    flame:!waypoint&&!target.dead&&r<20&&t>6&&t%9<.15,
+    ward:r<18&&t>4&&t%12<.15,
+    fire:!waypoint&&!target.dead&&r<38&&t>2&&t%1.55<.22,run:r>28};
 }
