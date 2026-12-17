@@ -1,11 +1,10 @@
 import {ROUND,COOLDOWN,colors,FLAME_CD,WARD_CD,MAX_HP,chargeRatio,ASCEND,CAST_THRESHOLD,MAX_HOLD} from './arena.js';
 import {arenaView} from './arena-view.js';
-import {createSession,nickname} from './room.js';
+import {createSession,nickname,roomCode} from './room.js';
 import {firstPerson} from './viewmodel.js';
 import sound from './audio.js';
 
 const $=id=>document.getElementById(id);
-const valid=/^[A-HJ-NP-Z2-9]{6}$/;
 export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather,readPref,savePref}){
   let jump=false,shot=false,held=false,flame=false,ward=false;
   let session,state,me,view,model,last,rosterKey='',feedback=0;
@@ -138,18 +137,18 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   }
   function connect(code,practice=false){
     if(session)return;
-    if(code&&!valid.test(code)){$('roomStatus').textContent='请输入正确的 6 位房间码';return;}
     const name=nickname($('nickname').value);
     savePref('nickname',name);
     $('setup').hidden=true;
     $('roomStatus').textContent='正在连接…';
     session=createSession({name,code,practice,weather:Number($('arenaSky').value),onError:leave,
+      onStatus(message){$('roomStatus').textContent=message;},
       input(){
         const cmd={...readInput(),fire:shot,hold:held,jump,flame,ward};
         shot=jump=flame=ward=false;return cmd;
       },
       onState(next,id){
-        if(!state)$('roomStatus').textContent='';
+        if(practice&&!state)$('roomStatus').textContent='';
         update(next,id);
       }
     });
@@ -164,8 +163,9 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   }
   $('hostRoom').onclick=()=>connect('');
   $('joinRoom').onclick=()=>{
-    const code=$('roomCode').value.trim().toUpperCase();
-    if(code)connect(code);else $('roomStatus').textContent='请输入 6 位房间码';
+    const code=roomCode($('roomCode').value);
+    if(code){$('roomCode').value=code;connect(code);}
+    else $('roomStatus').textContent='请输入新版 10 位房间码或完整邀请链接。旧房间请刷新后重新创建。';
   };
   $('roomCode').onkeydown=e=>{if(e.key==='Enter')$('joinRoom').click();};
   $('practice').onclick=()=>connect('',true);
@@ -184,6 +184,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
   $('copyLink').onclick=async()=>{
     const code=session.room;
     const url=new URL(location.href);
+    url.search='?v=magic3';
     url.hash='room='+code;
     try{
       await navigator.clipboard.writeText(url.href);
@@ -191,8 +192,14 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
     }catch{if(session?.room===code)$('roomStatus').textContent='请分享房间码 '+code;}
   };
   window.addEventListener('pagehide',()=>{if(session)leave();});
-  const invite=new URLSearchParams(location.hash.slice(1)).get('room')?.toUpperCase();
-  if(valid.test(invite)){$('roomCode').value=invite;open();}
+  function invitation(){
+    if(session||!location.href.includes('room='))return;
+    const code=roomCode(location.href);
+    open();$('roomCode').value=code;
+    $('roomStatus').textContent=code?'已填入房间码，点击「加入」连接房主。':'邀请链接无效或版本过旧，请房主刷新后重新邀请。';
+  }
+  window.addEventListener('hashchange',invitation);
+  invitation();
   return {open,close,fire,leap,cast,resetInput,
     render(renderer,aspect,dt,yaw,pitch){
       model.render(renderer,aspect,last,dt,yaw,pitch,weather());

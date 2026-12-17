@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "esbuild": "^0.24.2",
+    "mqtt": "^5.18.0",
     "peerjs": "^1.5.5",
     "three": "^0.170.0"
   },

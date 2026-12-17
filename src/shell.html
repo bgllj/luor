@@ -87,9 +87,9 @@
 <p>点按左键或「星弹」发射星弹。长按升空，瞄准后松开释放星陨阵。1.25 秒蓄满，可造成 75 点范围伤害。按住 4 秒自动释放，冷却 4 秒。Q「焰扇」扇形释放五枚火球，E「冰盾」抵挡来袭魔法 1.6 秒。每人 120 生命，击败对手得 1 分，2 秒后满血复活。90 秒内得分最高者获胜。</p>
 <label class="entry">昵称<input id="nickname" autocomplete="nickname" maxlength="10" placeholder="旅人"></label>
 <button class="pill major" id="hostRoom">创建房间</button>
-<div class="entry"><input id="roomCode" aria-label="房间码" placeholder="输入 6 位房间码" autocapitalize="characters" autocomplete="off" maxlength="6"><button class="pill" id="joinRoom">加入</button></div>
+<div class="entry"><input id="roomCode" aria-label="房间码" placeholder="房间码或邀请链接" autocapitalize="characters" autocomplete="off" maxlength="512"><button class="pill" id="joinRoom">加入</button></div>
 <button id="practice">先和陪练过两招 →</button>
-<small>联机使用 PeerJS 与 WebRTC，请只和信任的朋友分享房间码。单人练习无需联网。</small>
+<small>输入 10 位房间码或粘贴邀请链接。优先 WebRTC 直连，失败时自动使用 EMQX 公共服务加密中转。请只邀请信任的朋友。</small>
 </div>
 <div id="lobby" hidden>
 <div class="row" id="invite"><div>房间码 <strong id="code"></strong></div><button class="pill" id="copyLink">复制邀请链接</button></div>
