@@ -208,6 +208,27 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
     };
   }
   const boats=[sampan(14,-38,.22,.95),sampan(13,-95,.41,.88),sampan(-10,-86,.32,.69)];
+  // Drift each little cluster as a unit so its frames and paper share draw calls.
+  const riverLights=group(0,0);
+  const paper=new T.MeshBasicMaterial({color:0xffd47b});
+  const rafts=[[-5.6,-14],[6.4,-18],[-9.2,-34],[5.4,-46]].map(([x,z],i)=>{
+    const raft=new T.Group(),b=batch(raft);
+    riverLights.add(raft);
+    for(const [u,w] of [[0,0],[1.1,-1.65],[-.67,-2.73]]){
+      b.box(plank,u,.043,w,.55,.082,.55);
+      b.box(paper,u,.283,w,.365,.396,.365);
+      for(const y of [.105,.459])b.box(red,u,y,w,.39,.036,.39);
+      for(const s of [-1,1])for(const r of [-1,1])
+        b.box(plank,u+s*.187,.28,w+r*.187,.023,.392,.023);
+      glow(raft,lightMap,0xff842c,u,.3,w+.21,1.75,.94);
+    }
+    b.flush();
+    return t=>{
+      const a=t*.38+2.3*i;
+      raft.position.set(x+.41*Math.sin(a),.029*Math.sin(4*a),z+.28*Math.cos(a));
+      raft.rotation.set(.019*Math.sin(3*a),.5*i+.12*Math.cos(a),.026*Math.cos(4*a));
+    };
+  });
   // Thin fog banks follow the lake surface and drift between the banks.
   const bankMap=tex(512,128,c=>{
     for(let i=0;i<140;i++){
@@ -227,6 +248,8 @@ export function waterTown(root,{batch,tex,glow,lightMap,matte,stoneTex}){
 
   return (time,dusk,sunset)=>{
     boats.forEach(f=>f(time));
+    riverLights.visible=sunset;
+    if(sunset)rafts.forEach(f=>f(time));
     banks.forEach(({a,x},i)=>{a.position.x=x+7*Math.sin(time*.084+i*2);});
     fog.opacity=sunset?.26:.49;
     fog.color.setHex(sunset?0xffbf87:0xd4e6e6).lerp(new T.Color(0x234456),dusk);

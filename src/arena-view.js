@@ -2,6 +2,29 @@ import * as T from 'three';
 import {colors,SPEED,COOLDOWN} from './arena.js';
 import {floorAt,docks,coast,limits} from './explore.js';
 
+import {sunsetTraveller} from './sunset-traveller.js';
+
+function playerLabel(group,color){
+  const canvas=document.createElement('canvas');
+  canvas.width=384;canvas.height=108;
+  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const label=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}));
+  label.position.y=2.18;label.scale.set(2.55/.76,.72,1);group.add(label);
+  let last='';
+  return p=>{
+    if(last!==p.name){
+      last=p.name;
+      ctx.clearRect(0,0,384,108);ctx.fillStyle='#101c30cd';
+      ctx.beginPath();ctx.roundRect(12,4,360,98,28);ctx.fill();
+      ctx.fillStyle='white';ctx.font='600 40px sans-serif';ctx.textAlign='center';
+      ctx.fillText(p.name,192,56,315);
+      ctx.fillStyle=color;ctx.fillRect(60,73,264,7);
+      map.needsUpdate=true;
+    }
+  };
+}
+
 // A little hooded traveller with a glowing scarf and a bell-shaped cape.
 function traveller(id){
   const group=new T.Group(),color=colors[id];
@@ -63,23 +86,10 @@ function traveller(id){
   }
   const ring=part(new T.TorusGeometry(.59,.036,6,40),light,0,.12,0);
   ring.rotation.x=Math.PI/2;
-  const canvas=document.createElement('canvas');
-  canvas.width=384;canvas.height=108;
-  const ctx=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
-  map.colorSpace=T.SRGBColorSpace;
-  const label=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false}));
-  label.position.y=2.18;label.scale.set(2.55/.76,.72,1);group.add(label);
-  let last='',stride=0;
+  const label=playerLabel(group,color);
+  let stride=0;
   function update(p,dt){
-    if(last!==p.name){
-      last=p.name;
-      ctx.clearRect(0,0,384,108);ctx.fillStyle='#101c30cd';
-      ctx.beginPath();ctx.roundRect(12,4,360,98,28);ctx.fill();
-      ctx.fillStyle='white';ctx.font='600 40px sans-serif';ctx.textAlign='center';
-      ctx.fillText(p.name,192,56,315);
-      ctx.fillStyle=color;ctx.fillRect(60,73,264,7);
-      map.needsUpdate=true;
-    }
+    label(p);
     const pos=group.position;
     const delta=Math.hypot(pos.x-p.x,pos.z+p.d);
     const ease=!group.visible||delta>3?1:1-Math.exp(-dt*21);
@@ -144,7 +154,7 @@ export function arenaView(scene,radar,lightMap){
   const root=new T.Group(),avatars=new Map(),pool=[];
   scene.add(root);
   const ctx=radar.getContext('2d');
-  function draw(state,me,yaw,dt){
+  function draw(state,me,yaw,dt,weather){
     const local=state.players.find(p=>p.id===me);
     drawCoast(ctx,local,yaw);
     while(pool.length<state.orbs.length){
@@ -158,11 +168,13 @@ export function arenaView(scene,radar,lightMap){
     for(const avatar of avatars.values())avatar.present=false;
     for(const p of state.players){
       if(p.id!==me){
-        if(!avatars.has(p.id)){
-          const avatar=traveller(p.id);
-          avatars.set(p.id,avatar);root.add(avatar.group);
+        // The local scene selection can change mid-round, independently of the host.
+        const key=p.id+(weather===0?colors.length:0);
+        if(!avatars.has(key)){
+          const avatar=weather===0?sunsetTraveller(colors[p.id],lightMap,playerLabel):traveller(p.id);
+          avatars.set(key,avatar);root.add(avatar.group);
         }
-        const avatar=avatars.get(p.id);
+        const avatar=avatars.get(key);
         avatar.present=true;avatar.update(p,dt);
       }
       if(p.dead)continue;

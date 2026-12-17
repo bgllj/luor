@@ -1,43 +1,11 @@
 // A separate camera keeps the first-person model out of water reflections and terrain.
 import * as T from 'three';
-import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import {details} from './details.js';
 import {COOLDOWN} from './arena.js';
 
 const pi=Math.PI, vec=(...a)=>new T.Vector3(...a);
 function surface(color,shine=35,specular=0x454f55){
   return new T.MeshPhongMaterial({color,shininess:shine,specular});
-}
-
-// Group static trim by material to keep draw calls low on phones.
-function details(parent,build){
-  const batches=new Map();
-  function add(shape,mat,x,y,z,rx=0,ry=0,rz=0){
-    const g=shape.index?shape.toNonIndexed():shape;
-    g.rotateX(rx);g.rotateY(ry);g.rotateZ(rz);g.translate(x,y,z);
-    if(!batches.has(mat))batches.set(mat,[]);
-    batches.get(mat).push(g);
-  }
-  function box(mat,x,y,z,w,h,d,r=.004,...rot){
-    add(new RoundedBoxGeometry(w,h,d,2,r),mat,x,y,z,...rot);
-  }
-  function disc(mat,z,r,h,x=0,y=0,n=32){
-    add(new T.CylinderGeometry(r,r,h,n),mat,x,y,z,pi/2);
-  }
-  function loop(mat,z,r,t,x=0,y=0){
-    add(new T.TorusGeometry(r,t,8,48),mat,x,y,z);
-  }
-  function limb(mat,a,b,r1,r2=r1){
-    const v=b.clone().sub(a),mid=a.clone().lerp(b,.5);
-    const shape=new T.CylinderGeometry(r2,r1,v.length(),16);
-    shape.applyQuaternion(new T.Quaternion().setFromUnitVectors(vec(0,1,0),v.normalize()));
-    add(shape,mat,mid.x,mid.y,mid.z);
-  }
-  build({add,box,disc,loop,limb});
-  for(const [mat,parts] of batches){
-    parent.add(new T.Mesh(mergeGeometries(parts),mat));
-    for(const g of parts)g.dispose();
-  }
 }
 
 export function firstPerson(lightMap){
@@ -147,6 +115,7 @@ export function firstPerson(lightMap){
   const flash=new T.Sprite(new T.SpriteMaterial({map:lightMap,color:0x83fff2,transparent:true,
     depthWrite:false,blending:T.AdditiveBlending}));
   flash.position.z=-.42;shell.add(flash);
+  let bank=0,landing=0;
   let previous,clock=0,stride=0,pace=0,kick=0,sway=0,nod=0,raise=0;
   const ease=(a,b,k,dt)=>T.MathUtils.lerp(a,b,1-Math.exp(-k*dt));
   function render(renderer,aspect,p,dt,yaw,pitch,weather){
@@ -160,7 +129,14 @@ export function firstPerson(lightMap){
     sway=ease(sway,T.MathUtils.clamp((yaw-old.yaw)/dt,-4,4),9,dt);
     nod=ease(nod,T.MathUtils.clamp((pitch-old.pitch)/dt,-3,3),9,dt);
     raise=ease(raise,p.dead?0:1,11,dt);
-    previous={x:p.x,d:p.d,shots:p.shots,yaw,pitch};
+    // Keep the horizon stable. Only the arms follow lateral momentum and landing.
+    const sunset=weather===0;
+    const lateral=((p.x-old.x)*Math.cos(yaw)-(p.d-old.d)*Math.sin(yaw))/(8.8*dt);
+    bank=sunset&&dist<2&&!p.dead?ease(bank,T.MathUtils.clamp(lateral,-1,1),10,dt):0;
+    if(!sunset||p.dead)landing=0;
+    else if(old.lift>0&&!p.lift)landing=Math.min(1,Math.abs(old.rise)/6);
+    else landing*=Math.exp(-12*dt);
+    previous={x:p.x,d:p.d,shots:p.shots,yaw,pitch,lift:p.lift,rise:p.rise};
     if(raise<.02)return;
     camera.aspect=aspect;
     camera.fov=aspect<1?68:55;camera.updateProjectionMatrix();
@@ -171,6 +147,13 @@ export function firstPerson(lightMap){
       -.0025*p.rise-.34*(1-raise),-.515+.031*kick);
     rig.rotation.set(.118+.072*kick-.018*nod-.028*pace,.216*width-.018*sway,
       -.045-.022*sway+.027*Math.sin(stride)*pace,'YXZ');
+    if(sunset){
+      rig.position.x-=.023*bank;
+      rig.position.y-=.021*landing+.012*pace**3;
+      rig.rotation.z-=.074*bank+.052*pace**3;
+      rig.rotation.x-=.054*landing;
+      rim.color.setHex(0xffd597);
+    }else rim.color.setHex(0xa6e8ff);
     shell.position.z=.012*kick;
     wheel.rotation.z=clock*.48+p.shots*pi/6-p.cool/COOLDOWN*pi/6;
     flash.material.opacity=kick;

@@ -166,7 +166,7 @@ export function battle({scene,lightMap,show,hide,enter,restore,readInput,weather
       model.render(renderer,aspect,last,dt,yaw,pitch,weather());
     },
     get active(){return !!view;},draw(dt,yaw){
-    view.draw(state,me,yaw,dt);
+    view.draw(state,me,yaw,dt,weather());
     return last;
   }};
 }
