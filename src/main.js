@@ -23,6 +23,8 @@ async function main(){
   const scene=new T.Scene(), cam=new T.PerspectiveCamera(58,1,.043,2400);
   const loader=new T.TextureLoader();
   const [sky,wood,norm,stone]=await Promise.all([skySrc,woodSrc,normSrc,stoneSrc].map(url=>loader.loadAsync(url)));
+  // Wait for the same embedded glyphs used by the UI before baking the signs.
+  await document.fonts.load('48px Academy',college).catch(()=>[]);
   const env=climate(),water=ocean(scene,sky,renderer,env),world=createWorld(scene,wood,norm,stone,renderer,env);
   const air=precipitation(scene,env,renderer);
   const seasons=[

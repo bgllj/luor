@@ -12,10 +12,10 @@ function inscription({mesh,canvas},x,y,d,w,h,vertical=false,angle=0){
   const W=vertical?192:1536,H=vertical?1152:256;
   const map=canvas(W,H,c=>{
     if(vertical){c.fillStyle='#faf7ef';c.fillRect(0,0,W,H);c.strokeStyle='#c5b9a6';c.lineWidth=5;c.strokeRect(4,4,W-8,H-8);}
-    c.font=(vertical?'bold 140px ':'bold 194px ')+ 'KaiTi,STKaiti,Songti SC,SimSun,serif';
+    c.font=(vertical?'166px ':'224px ')+'Academy,KaiTi,STKaiti,serif';
     c.fillStyle='#211916';c.shadowColor='#edceae';c.shadowBlur=1;c.shadowOffsetY=1;
     c.textAlign='center';c.textBaseline='middle';
-    [...college].forEach((ch,i)=>c.fillText(ch,vertical?W/2:W*(i+.5)/6,vertical?H*(i+.51)/6:H*.52));
+    [...college].forEach((ch,i)=>c.fillText(ch,vertical?W/2:W*(i+.5)/college.length,vertical?H*(i+.5)/college.length:H*.5));
   });
   const label=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
   label.position.set(x,deck+y,-d);label.rotation.y=angle;

@@ -289,3 +289,7 @@ body.fps #spells{bottom:var(--y)}
 #aerial{position:absolute;right:62px;top:16px;font-size:13px}
 #land{position:absolute;bottom:7%;left:50%;transform:translateX(-50%);z-index:5;background:#152634cb;pointer-events:auto}
 @media(max-height:520px){#aerial{right:55%;top:11px}#chart.campus .place{padding:4px;font-size:10px}}
+
+@font-face{font-family:Academy;src:url(./academy.woff2) format('woff2');font-display:swap;unicode-range:U+5B66,U+6210,U+6587,U+7406,U+90FD,U+9662}
+body[data-weather=sun] :is(#sceneName,#guideTitle),#arenaSky:has(option[value="0"]:checked),#arenaSky option[value="0"]{font-family:Academy,KaiTi,STKaiti,serif;font-weight:400}
+#arenaSky option:not([value="0"]){font-family:system-ui,sans-serif}
