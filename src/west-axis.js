@@ -41,7 +41,7 @@ for(const side of [-1,1]){
   }
   place('hedge',9.55,-361,1.35,17,.7);
   place('flowers',6.9,-354.3,3.4,2.8,.5);
-  place('flagpole',2.2,-300,.19,.19,13);
+  place('flagpole',13.5,-302,.19,.19,13);
 }
-put('flagpole',0,-300,.19,.19,14.2);
+put('flagpole',-15.7,-302,.19,.19,14.2);
 lanes.push({points:[[0,-467],[0,-410]],width:14.25});

@@ -57,23 +57,23 @@ export function academyFacade(lib,r){
   }
   for(const [y,t,depth] of [[.49,.94,.39],[4.02,.23,.46],[H-3.55,.24,.51],[H-.47,.44,.9],[H,.28,1.22]]){
     // Split lower cornices at the through-lobby; neither people nor orbs should hit a decorative slab.
-    if(open&&y<6){
+    if(open&&y<r.lobby){
       for(const s of [-1,1])block(s*(w+depth+6.4)/4,y,0,(w+depth-6.4)/2,t,h+depth,y<1?0xb99f83:chalk);
     }else block(0,y,0,w+depth,t,h+depth,y<1?0xb99f83:chalk);
   }
   block(0,H+.28,0,w,.34,h,0x948176);
   if(!open)return;
-  for(const u of [-6.2,0,6.2])arch(u,6.12,edge,5.66,14.35);
+  for(const u of [-6.2,0,6.2])arch(u,8.64,edge,5.66,11.83);
   for(const u of [-9.6,-3.15,3.15,9.6]){
-    block(u,13.81,edge-.65,.73,15.66,1.28);block(u,21.35,edge-.7,1.04,.53,1.48);
-    block(u,6.42,edge-.7,1.02,.62,1.5);
+    block(u,15.01,edge-.65,.73,13.26,1.28);block(u,21.35,edge-.7,1.04,.53,1.48);
+    block(u,8.53,edge-.7,1.02,.62,1.5);
   }
   for(const s of [-1,1]){
-    block(s*7,2.86,edge-3.55,.5,5.72,.5);block(s*7,.34,edge-3.55,.87,.69,.87,trim);
+    block(s*7,4,edge-3.55,.5,8,.5);block(s*7,4.34,edge-3.55,.87,.69,.87,trim);
     block(s*10.12,23.66,edge-.3,1.8,5,1.6);block(s*10.12,26.4,edge-.3,2.38,.44,2.11);
     for(let i=0;i<4;i++)block(s*(12.65+i*1.2),24.32,edge-.14,.51,1,.38,0x65574c);
   }
-  block(0,5.82,edge-2.02,15.65,.26,4.04,0xa48d72);block(0,5.58,edge-3.95,15.28,.055,.11,0xffe3a5,light);
+  block(0,r.entry+.14,edge-2.02,15.65,.26,4.04,0xa48d72);block(0,r.entry-.1,edge-3.95,15.28,.055,.11,0xffe3a5,light);
   block(0,22.76,edge-.75,20.4,2.65,1.65);block(0,24.2,edge-.84,21.1,.33,1.95);
   inscription(lib,r.x,22.85,r.d+edge-1.61,11.4,1.76);
 }
@@ -227,7 +227,7 @@ function avenue(lib){
     }
     if(kind==='flagpole'){
       pole(steel,0xc3b6a8,x,H/2,d,.17,H,.17);ball(steel,0xcfad63,x,H,d,.25,.25,.25);
-      if(!x)box(stone,0xb42d28,x+1.51,H-1.04,d,3,1.88,.045);
+      if(x===-15.7)box(stone,0xb42d28,x+1.51,H-1.04,d,3,1.88,.045);
     }
     if(kind!=='flowers'&&kind!=='hedge')continue;
     const flowers=kind==='flowers';

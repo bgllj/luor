@@ -1,3 +1,4 @@
+import {gallery,landings,wings,level} from './academic-link.js';
 import {academyFacade} from './west-entrance.js';
 import * as T from 'three';
 import {buildings,items,deck,offset} from './campus.js';
@@ -11,7 +12,29 @@ function sign({mesh,canvas},title,x,y,d,w,h,a=0,bg='#243445',fg='#ffe1a1'){
   });
   const obj=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map}));obj.position.set(x,deck+y,-d);obj.rotation.y=a;
 }
+function arcade(lib){
+  const {box,stone,steel,light}=lib;
+  for(const {x,d,w,h} of landings){
+    box(stone,0xb69676,x,level/2,d,w,level,h);
+    box(stone,0xead4af,x,level+.026,d,w,.052,h);
+  }
+  for(const {kind,x,d,w,h,height:H,base} of gallery){
+    const top=kind==='roof',edge=kind==='rail'||kind==='cheek';
+    box(stone,top?0x6c5250:edge?0xc6a37c:kind==='column'?ivory:0xdac8b0,x,(H+base)/2,d,w,H-base,h);
+    if(edge||top)box(stone,ivory,x,H,d,w+.088,.094,h+(kind==='cheek'?0:.09));
+    if(kind==='column')box(stone,ivory,x,H-.17,d,.71,.26,.71);
+    if(kind==='tread')box(stone,0xf5e5c9,x,H+.008,d,w-.26,.025,.061);
+  }
+  for(let x=-38;x<=38;x+=4){
+    box(steel,ink,x,8.05,-257.5,.19,.17,6.43);
+    box(light,0xffda8b,x,7.951,-257.5,.12,.035,3.2);
+  }
+  sign(lib,'行政楼  ·  2F',0,7.38,-294.05,5.7,.89,0,'#593b2f');
+  sign(lib,'← B 栋     C 栋 ↑     D 栋 →',0,7.43,-254.75,9.4,.98,0);
+  for(const [i,x] of wings.entries())sign(lib,'BCD'[i]+' 栋',x,7.43,-254.25,3.2,.95,PI);
+}
 export function architecture(lib){
+  arcade(lib);
   const {box,ao,stone,steel,light,glass,rand}=lib;
   for(const r of buildings){
     const {kind:k,w,h,a,x,d,step:S,open,height:H}=r;
@@ -19,20 +42,21 @@ export function architecture(lib){
     const dorm=k==='dorm'||k==='home',wall=k==='glass',arena=k==='gym',studio=k==='art',hall=k==='hall'||k==='wing';
     const col=classic?0xead5ad:wall?0x525b66:studio?0xbb6547:arena?0xb4bbb9:hall?0xd2ab84:dorm?(x>0?0xc98568:0xbb705a):0xe0cdb1;
     function b(u,y,v,W,H,D,c=col,m=stone,range=0){const [X,Z]=offset(r,u,v);box(m,c,X,y,Z,W,H,D,a,range);}
-    const base=open?6:0;
+    const base=r.lobby,floorY=r.admin?level:0;
     ao(x,d,w*1.68,h*1.78,a);b(0,(H+base)/2,0,w,H-base,h);
     if(open){
       for(const s of [-1,1]){
-        b(s*(w+14)/4,3,0,(w-14)/2,6,h);
-        for(const z of [-1,1])b(s*5,3,z*(h/2-.22),4,6,.44,0x426379,glass);
-        b(s*5,.58,0,1,1.16,4,bronze);b(s*5,1.17,0,1.24,.09,4.26,ivory);
+        b(s*(w+14)/4,base/2,0,(w-14)/2,base,h);
+        for(const z of [-1,1])b(s*5,(floorY+base)/2,z*(h/2-.22),4,base-floorY,.44,0x426379,glass);
+        b(s*5,floorY+.58,0,1,1.16,4,bronze);b(s*5,floorY+1.17,0,1.24,.09,4.26,ivory);
         for(let v=-h/2+2;v<h/2;v+=4){
-          b(s*6.91,2.55,v,.16,4.9,3.84,0x734936,stone,82);
-          for(let j=0;j<6;j++)b(s*6.78,.73+j*.71,v,.18,.54,3.55,j%2?0x785345:0x5c6b72,stone,53);
-          b(s*4,5.92,v,.44,.11,3,0xffdd93,light,110);
+          b(s*6.91,(floorY+base)/2,v,.16,base-floorY,3.84,0x734936,stone,82);
+          for(let j=0;j<6;j++)b(s*6.78,floorY+.56+j*.68,v,.18,.54,3.55,j%2?0x785345:0x5c6b72,stone,53);
+          b(s*4,base-.08,v,.44,.11,3,0xffdd93,light,110);
         }
       }
-      b(0,.043,0,14,.1,h,0xc9bba9);b(0,5.97,0,14,.07,h,ivory);
+      if(!r.admin)b(0,.043,0,14,.1,h,0xc9bba9);
+      b(0,base-.03,0,14,.07,h,ivory);
     }
     if(classic){academyFacade(lib,r);continue;}
     // Horizontal slab reveals, shaded side returns and independently framed window bays.
@@ -84,7 +108,7 @@ export function architecture(lib){
         const [X,D]=offset(r,u,-h/2-2.5);sign(lib,['海岸书局','花房','便利店','暮光咖啡','茶室','面包坊','照相馆'][j+3],X,3.62,D,5.7,1.16,a);
       }continue;
     }
-    const depth=open?4:2.5,span=min(7,w*.34),Y=open?5.7:3.5;
+    const depth=open?4:2.5,span=min(7,w*.34),Y=r.entry;
     if(!open)b(0,1.65,-h/2-.13,5.5,3.3,.36,0x374d63,glass);
     for(const s of [-1,1])b(s*span,Y/2,-h/2-depth+.45,.51,Y,.51,ivory);
     b(0,Y+.14,-h/2-depth*.5,span*2+1.6,.28,depth,hall?bronze:ink);b(0,Y-.045,-h/2-depth+.1,span*2+.86,.06,.09,0xffd98f,light);

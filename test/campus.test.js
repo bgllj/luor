@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {campusWalk,campusOrb,starts,pads,places,buildings,bridges,trees} from '../src/campus.js';
+import {campusWalk,campusHeight,campusOrb,ceiling,starts,pads,places,buildings,bridges,trees} from '../src/campus.js';
 import {campusRoute} from '../src/campus-nav.js';
 
 test('Campus destinations connect to the promenade without walking through cover or water',()=>{
@@ -16,7 +16,7 @@ test('Campus destinations connect to the promenade without walking through cover
 });
 test('All pads clear, water and solid walls block, main halls and bridges pass',()=>{
   for(const p of [...starts,...pads])assert.ok(campusWalk(...p),p.toString());
-  for(const {x,d,open,name} of buildings){assert.equal(campusWalk(x,d),open,name);assert.equal(campusOrb(x,d,3),!open,name);}
+  for(const {x,d,open,name} of buildings){assert.equal(campusWalk(x,d),open,name);assert.equal(campusOrb(x,d,campusHeight(x,d)+1.56),!open,name);}
   for(const r of bridges)assert.ok(campusWalk(r.x,r.d));
   for(const r of trees){assert.ok(!campusWalk(r.x,r.d));assert.ok(campusOrb(r.x,r.d,3));}
   assert.ok(!campusWalk(151,-305)&&!campusWalk(33,-82)&&!campusWalk(0,-500));
@@ -94,4 +94,25 @@ test('Each pedestrian reader and parked vehicle leaf blocks travel and fire, wit
     assert.ok(campusOrb(14*s,walkD,4.74));
     assert.ok(!campusWalk(8.21*s,-470.68)&&campusOrb(8.21*s,-470.68,4.39));
   }
+});
+
+test('Front steps reach 2F and all three branches are walkable in both directions',()=>{
+  const ground=campusHeight(0,-310);
+  for(const x of [-38,0,38]){
+    let p={x:0,d:-310};
+    for(const [X,D] of [[0,-279],[0,-257.5],[x,-257.5],[x,-229],[x,-257.5],[0,-257.5],[0,-279],[0,-310]]){
+      const n=Math.ceil(Math.hypot(X-p.x,D-p.d)/.13),dx=(X-p.x)/n,dd=(D-p.d)/n;
+      for(let i=0;i<n;i++){
+        const last=campusHeight(p.x,p.d);p=travel(p.x,p.d,dx,dd,false,0);
+        const y=campusHeight(p.x,p.d);
+        assert.ok(Math.abs(last-y)<.08&&ceiling(p.x,p.d)>=0);
+        assert.ok(!campusOrb(p.x,p.d,y+1.52));
+      }
+      assert.ok(Math.hypot(p.x-X,p.d-D)<.01,JSON.stringify(p));
+      assert.ok(Math.abs(campusHeight(X,D)-ground-(D===-279||D===-257.5?4:0))<1e-6);
+    }
+    assert.ok(campusRoute({x:0,d:-310},{x,d:-229}));
+  }
+  assert.ok(campusOrb(0,-279,ground+3)&&campusOrb(0,-257,ground+8.3));
+  assert.ok(!campusWalk(19,-260.5)&&!campusWalk(7,-300));
 });

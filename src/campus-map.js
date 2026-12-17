@@ -1,3 +1,4 @@
+import {landings,stairs} from './academic-link.js';
 import {lanes,pool} from './west-axis.js';
 import {roads,paving,buildings,trees,items,lakes,channel,bridges,area,places} from './campus.js';
 let layer;
@@ -24,6 +25,8 @@ function paint(ctx){
     rect(r,r.kind==='dorm'?'#a6604c':r.kind==='glass'?'#384f69':'#795248');
     if(r.open)rect({...r,w:6},'#e6c995');
   }
+  for(const r of landings)rect(r,'#e6c995');
+  for(const {x,w,foot,top} of stairs)for(let i=0;i<12;i++)rect({x,w,d:foot+(top-foot)*(i+.5)/12,h:Math.abs(top-foot)/12},i%2?'#d7b684':'#f7ddb2');
   for(const r of items)if(!r.round)rect(r,'#604b47');
   ctx.fillStyle='#376880';ctx.beginPath();ctx.arc(pool.x,pool.d,pool.r,0,Math.PI*2);ctx.fill();
   for(const x of [-38,0,38])ctx.fillStyle='#efd29f',ctx.fillRect(x-2,0,4,x?40:51);

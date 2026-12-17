@@ -1,6 +1,6 @@
 import {buildEntrance} from './west-entrance.js';
 import * as T from 'three';
-import {roads,paving,buildings,trees,items,deck,campusHeight,wet,bridges,offset,contains} from './campus.js';
+import {roads,paving,buildings,trees,items,deck,terrainHeight as campusHeight,wet,bridges,offset,contains} from './campus.js';
 import {architecture,furniture} from './campus-buildings.js';
 const {sin,cos,PI,abs,max,min,hypot}=Math;
 function canvas(w,h,draw){

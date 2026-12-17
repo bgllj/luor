@@ -1,3 +1,4 @@
+import {gallery,storey,lobbyTop,level,wings} from './academic-link.js';
 import {entrance,avenueTrees} from './west-axis.js';
 // Metres, looking through the west gate: +x is south/right, +d is east/up, z = -d.
 // No renderer / local settings / wall clock here: hosts, predictors and maps share this file.
@@ -87,17 +88,20 @@ for(const s of [-1,1]){
 }
 item('stand',222,-351,108,5,5.5);
 for(let i=0;i<4;i++)for(const s of [-1,1])item('basket',153+i*28+s*12,-456,.24,.24,3.6);
+for(const r of gallery)if(r.kind!=='tread')solid('link',rect(r.x,r.d,r.w,r.h),r.height,r.base);
 function block(name,kind,x,d,w,h,floors,a=0,open=false){
   const r={...rect(x,d,w,h,a),name,kind,floors,open,step:kind==='gym'?6:kind==='dorm'?3.2:4};
   r.height=r.step*floors+(open?2:0);buildings.push(r);
-  // Central halls have a six-metre ceiling, side rooms and two through doors.
+  r.admin=kind==='hall'&&open;
+  r.lobby=open?(r.admin?lobbyTop:6):0;
+  r.entry=r.admin?8:open?5.7:3.5;
   const part=(u,v,W,H,top,base=0)=>solid('building',rect(...offset(r,u,v),W,H,a),top,base);
-  part(0,0,w,h,r.height,open?6:0);
+  part(0,0,w,h,r.height,r.lobby);
   if(open){
     for(const s of [-1,1]){
-      part(s*(w+14)/4,0,(w-14)/2,h,6);
-      for(const z of [-1,1])part(s*5,z*(h/2-.22),4,.44,6);
-      part(s*5,0,1,4,1.15);
+      part(s*(w+14)/4,0,(w-14)/2,h,r.lobby);
+      for(const z of [-1,1])part(s*5,z*(h/2-.22),4,.44,r.lobby);
+      part(s*5,0,1,4,1.15+(r.admin?level:0));
     }
   }
   if(kind==='class')for(const z of [-1,1])for(let i=1;i<floors;i++){
@@ -107,13 +111,13 @@ function block(name,kind,x,d,w,h,floors,a=0,open=false){
   if(kind==='shop')part(0,-h/2-1.16,w,2.6,3.53,3.24);
   if(kind!=='wing'&&kind!=='shop'){
     const depth=open?4:2.5,span=min(7,w*.34);
-    for(const s of [-1,1])part(s*span,-h/2-depth+.45,.5,.5,open?5.7:3.5);
-    part(0,-h/2-depth/2,span*2+1.6,depth,open?5.95:3.8,open?5.7:3.5);
+    for(const s of [-1,1])part(s*span,-h/2-depth+.45,.5,.5,r.entry);
+    part(0,-h/2-depth/2,span*2+1.6,depth,r.entry+.28,r.entry);
   }
 }
 block('行政楼','hall',0,-279,39,22,6,0,true);
 for(const s of [-1,1])block('','wing',s*38,-289,45,18,4,-s*.49);
-for(const [i,name] of ['B栋','C栋','D栋'].entries())block(name,'class',(i-1)*38,-229,21,35,5,0,true);
+for(const [i,name] of ['B栋','C栋','D栋'].entries())block(name,'class',wings[i],-229,21,35,5,0,true);
 block('图书馆','glass',-52,-380,33,49,6,0,true);
 block('实验楼','lab',-124,-364,72,21,5);block('招生处','hall',-47,-429,22,24,3);
 block('星空剧场','art',47,-370,32,28,3);block('文澄讲堂','class',47,-433,28,29,3);
@@ -133,7 +137,8 @@ export function wet(x,d,pad=0){
   for(const r of lakes)if(((x-r.x)/(r.w/2+pad))**2+((d-r.d)/(r.h/2+pad))**2<1)return true;
   return false;
 }
-export function campusHeight(x,d){
+export function campusHeight(x,d){return terrainHeight(x,d)+storey(x,d);}
+export function terrainHeight(x,d){
   if(d< -43||d> -4||abs(x)<49)return deck;
   const t=max(0,1-((d+22)/18)**2)*min(1,(abs(x)-49)/38);
   return deck+t*t*(4.2+2.5*cos(x*.055)+sin(x*.22+d*.12));
@@ -141,7 +146,8 @@ export function campusHeight(x,d){
 export function campusWalk(x,d,margin=0){
   if(abs(x)>337-margin||d< -497+margin||d> -1-margin)return false;
   if(wet(x,d,.94+margin)&&!bridges.some(r=>contains(r,x,d,-margin)))return false;
-  for(const r of nearby(x,d))if(r.base<1.85&&contains(r,x,d,.37+margin))return false;
+  const y=campusHeight(x,d)-deck;
+  for(const r of nearby(x,d))if(r.height>y&&r.base<y+1.85&&contains(r,x,d,.37+margin))return false;
   return true;
 }
 export function campusOrb(x,d,y){
@@ -150,9 +156,10 @@ export function campusOrb(x,d,y){
   return false;
 }
 export function ceiling(x,d){
-  let h=6;
-  for(const r of nearby(x,d))if(r.base>1.85&&contains(r,x,d,.37))h=min(h,r.base);
-  return h-1.85;
+  const y=campusHeight(x,d)-deck;
+  let h=y+6;
+  for(const r of nearby(x,d))if(r.base>=y+1.85&&contains(r,x,d,.37))h=min(h,r.base);
+  return max(0,h-y-1.85);
 }
 let seed=19281;
 function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;}
