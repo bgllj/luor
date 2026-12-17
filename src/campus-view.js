@@ -175,9 +175,9 @@ export function buildCampus(root,env,wood,rock){
     if(range)batches.push({b,x:(i+.5)*size,d:(j+.5)*size,range});
   }
   parts.clear();
-  return (t,pos,quality)=>{
+  return (t,pos,quality,battle)=>{
     const density=quality==='smooth'?.53:quality==='ultra'?1.55:1;
     for(const {b,x,d,range} of batches)b.visible=hypot(pos.x-x,pos.z+d,pos.y)<range*density+60;
-    animate(t,pos);updateWest(t,pos,quality);
+    animate(t,pos);updateWest(t,pos,quality,battle);
   };
 }

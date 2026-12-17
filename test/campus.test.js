@@ -73,3 +73,25 @@ test('West entrance: three unobstructed passages, solid piers and walkable fount
     assert.ok(campusWalk(9.3*Math.cos(a),-379+9.3*Math.sin(a)));
   }
 });
+
+import {opening,walkGates,walkD,drive} from '../src/west-access.js';
+test('Each pedestrian reader and parked vehicle leaf blocks travel and fire, with clearance in open lanes',()=>{
+  for(const x of [...walkGates,0]){
+    for(const dir of [-1,1]){
+      const p=travel(x,walkD-4*dir,0,8*dir,false,0);
+      assert.ok(Math.abs(p.d-walkD-dir*4)<.01);
+      assert.equal(opening(x,walkD,x,!x,false),1);
+      assert.equal(opening(x,walkD+dir*13,x,!x,false),0);
+      assert.equal(opening(x,walkD+dir*13,x,!x,true),1);
+    }
+    assert.ok(!campusOrb(x,walkD,2.35));
+  }
+  for(const s of [-1,1]){
+    for(const x of [13,15,17,4.8]){
+      assert.ok(!campusWalk(s*x,walkD)&&campusOrb(s*x,walkD,2.23));
+      assert.ok(!campusOrb(s*x,drive.d,3.7));
+    }
+    assert.ok(campusOrb(14*s,walkD,4.74));
+    assert.ok(!campusWalk(8.21*s,-470.68)&&campusOrb(8.21*s,-470.68,4.39));
+  }
+});

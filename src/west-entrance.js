@@ -1,3 +1,5 @@
+import {installAccess} from './west-access-view.js';
+import {guardian} from './stone-guardian.js';
 import * as T from 'three';
 import {entrance,lanes,college,pool,portal,avenueTrees} from './west-axis.js';
 import {deck,offset} from './campus.js';
@@ -75,28 +77,6 @@ export function academyFacade(lib,r){
   block(0,22.76,edge-.75,20.4,2.65,1.65);block(0,24.2,edge-.84,21.1,.33,1.95);
   inscription(lib,r.x,22.85,r.d+edge-1.61,11.4,1.76);
 }
-function guardian(lib,x,d,side){
-  const {box,ball,stone,ao}=lib;
-  const jade=0xe5e0ce,shadow=0xbebaa9;
-  const form=(u,y,v,w,h,l,col=jade)=>ball(stone,col,x+u*side,y,d+v,w,h,l,0,118);
-  ao(x,d,3.7,3.7);
-  for(const [y,w,h,c] of [[.12,2.12,.24,trim],[.3,1.95,.15,jade],[.55,1.76,.38,shadow],[.79,2,.13,jade],[.93,2.1,.15,chalk]])box(stone,c,x,y,d,w,h,w);
-  form(0,1.55,.18,1.23,1.34,1.48);form(0,1.98,-.16,1.13,1.32,1.15);
-  for(const s of [-1,1]){
-    form(.42*s,1.36,.34,.75,.72,.95);form(.33*s,1.44,-.45,.37,.92,.4);
-    form(.35*s,1.12,-.65,.46,.25,.59);form(.47*s,2.85,-.26,.31,.38,.26);
-    form(.235*s,2.63,-.819,.27,.2,.14,shadow);form(.21*s,2.63,-.87,.092,.112,.1,0x6e675d);
-    form(.235*s,2.76,-.785,.39,.11,.17);form(.19*s,2.4,-.84,.41,.29,.32);
-    for(let j=0;j<3;j++)form(s*.342+(j-1)*.098,1.115,-.902,.115,.12,.14);
-  }
-  form(0,2.56,-.4,1.13,1.02,.93);form(0,2.31,-.71,.62,.28,.51,shadow);
-  form(0,2.5,-.985,.28,.17,.13,0x9f9886);form(0,2.18,-.81,.58,.18,.33);
-  for(let j=0;j<15;j++){
-    const a=j*2*PI/15;form(cos(a)*.59,2.56+sin(a)*.55,-.33,.32,.32,.34,0xd9d4c2);
-    form(cos(a)*.57,2.56+sin(a)*.55,-.49,.15,.15,.11);
-  }
-  form(-.63,1.28,-.44,.53,.53,.53,shadow);
-}
 function gateway(lib){
   const {box,ball,stone,glass,steel,light,ao,canvas,rand}=lib;
   const texture=canvas(512,512,c=>{
@@ -148,12 +128,6 @@ function gateway(lib){
           slab(x+(j-15.5)*.35,1.27+y*.35,z+s*.67,.32,y*.7,.24,0xd7bda5);
         }
       }break;
-    case 'iron':
-      for(let j=0;j<=10;j++){
-        const y=H-.47*sin(j*.157);box(steel,iron,x+(j-5)*.157,y/2,z,.066,y,.13);
-        ball(steel,0xb69250,x+(j-5)*.157,y,z,.107,.14,.107);
-      }
-      for(const y of [.25,1.14,2.7,3])box(steel,iron,x,y,z,w,.088,.17);break;
     case 'lion':guardian(lib,x,z,Math.sign(x));break;
     }
   }
@@ -310,5 +284,7 @@ function fountain({root,ao,add,stone,light,mesh,env}){
   };
 }
 export function buildEntrance(lib){
-  gateway(lib);avenue(lib);return fountain(lib);
+  gateway(lib);avenue(lib);
+  const water=fountain(lib),access=installAccess(lib);
+  return (t,pos,quality,battle)=>{water(t,pos,quality);access(pos,battle);};
 }

@@ -527,7 +527,7 @@ export function createWorld(scene,wood,normal,stoneTex,renderer,env){
       ambient.intensity=(rain?2.12:2.24)-late*1.44;
     }else{
       if(!showCampus)showCampus=buildCampus(campus,env,wood,rock);
-      showCampus(t,position,quality);
+      showCampus(t,position,quality,battle);
       sun.color.setHex(0xffcf99);sun.intensity*=.72;
       ambient.color.setHex(0xe1e6ff).lerp(new T.Color(0x8781b9),dusk);
       ambient.groundColor.setHex(0xbeb0bd);ambient.intensity=1.82-1.28*dusk;
